@@ -31,7 +31,7 @@ const helmetMiddleware = (connectSrc) => helmet({
     }
   },
   crossOriginResourcePolicy: { policy: 'cross-origin' }, // Updated: allows Vercel to fetch resources
-  crossOriginOpenerPolicy: { policy: 'unsafe-none' },    // Updated: allows cross-origin interaction
+  crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' }, // allows Google Login popup
   crossOriginEmbedderPolicy: false, // disable if not using COEP/COOP together
 });
 

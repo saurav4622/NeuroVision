@@ -2,38 +2,38 @@
 const crypto = require('crypto');
 
 // Generate a 6-digit OTP
-exports.generateOTP = () => {
-    return Math.floor(100000 + Math.random() * 900000).toString();
-};
+exports.generateOTP = () => crypto.randomInt(100000, 1000000).toString();
 
 // Helper function to send email via Brevo REST API
 const sendBrevoEmail = async (toEmail, toName, subject, htmlContent) => {
-    const url = 'https://api.brevo.com/v3/smtp/email';
-    
-    const payload = {
-        sender: { 
-            name: "NeuroVision System", 
-            email: process.env.EMAIL_USER // This must match the email you verified on Brevo!
-        },
-        to: [{ email: toEmail, name: toName || "User" }],
-        subject: subject,
-        htmlContent: htmlContent
-    };
-
-    const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-            'accept': 'application/json',
-            'api-key': process.env.BREVO_API_KEY,
-            'content-type': 'application/json'
-        },
-        body: JSON.stringify(payload)
-    });
-
-    if (!response.ok) {
-        const error = await response.json();
-        console.error('Brevo API Error:', error);
-        throw new Error('Failed to send email via API');
+    if (!process.env.BREVO_API_KEY || !process.env.EMAIL_USER) {
+        throw new Error('Email service not configured: set BREVO_API_KEY and EMAIL_USER');
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    try {
+        const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+            method: 'POST',
+            headers: {
+                'accept': 'application/json',
+                'api-key': process.env.BREVO_API_KEY,
+                'content-type': 'application/json'
+            },
+            body: JSON.stringify({
+                sender: { name: "NeuroVision System", email: process.env.EMAIL_USER },
+                to: [{ email: toEmail, name: toName || "User" }],
+                subject,
+                htmlContent
+            }),
+            signal: controller.signal
+        });
+        if (!response.ok) {
+            const detail = await response.text().catch(() => '');
+            console.error('Brevo API Error:', response.status, detail);
+            throw new Error(`Brevo ${response.status}: ${detail.slice(0, 200)}`);
+        }
+    } finally {
+        clearTimeout(timer);
     }
 };
 
@@ -44,8 +44,18 @@ exports.sendOTPEmail = async (to, name, otp) => {
                    <p>Thank you for signing up. Your verification code is:</p>
                    <h2 style="text-align: center; font-size: 32px; padding: 10px; background-color: #f0f0f0; border-radius: 5px;">${otp}</h2>
                    <p>Please enter this code to verify your email address.</p>
-                   <p>This code will expire in 15 minutes.</p>
+                   <p>This code will expire in 10 minutes.</p>
                    <p>If you did not sign up for our service, please ignore this email.</p>`;
+    await sendBrevoEmail(to, name, subject, html);
+};
+
+exports.sendPasswordResetEmail = async (to, name, resetLink, serial, validMinutes = 60) => {
+    const subject = 'Password Recovery - Alzheimer Detection System';
+    const html = `<p>Hi ${name},</p>
+                   <p>We received a request to reset your password. This link is valid for ${validMinutes} minutes:</p>
+                   <p><a href="${resetLink}">Reset Password</a></p>
+                   ${serial ? `<p>Your Patient Serial: <b>${serial}</b></p>` : ''}
+                   <p>If you did not request this, please ignore this email.</p>`;
     await sendBrevoEmail(to, name, subject, html);
 };
 

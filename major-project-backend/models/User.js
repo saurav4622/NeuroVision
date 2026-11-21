@@ -44,7 +44,7 @@ const userSchema = new mongoose.Schema({
     }],
 
     // Fields for Google authentication.
-    googleId: { type: String }, // Google account ID.
+    googleId: { type: String, unique: true, sparse: true }, // Google account ID.
     picture: { type: String }, // Profile picture URL.
     createdAt: {
         type: Date,

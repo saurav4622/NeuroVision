@@ -1,11 +1,12 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import Ballpit from "../../StatefullComponents/BallPitBg/BallPit.jsx";
 import { API_BASE_URL } from "../../utils/apiConfig";
 import "./login.css";
 
 const ForgotPassword = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -18,6 +19,15 @@ const ForgotPassword = () => {
     dateOfBirth: "",
     emailConfirm: "",
   });
+
+  // If ?token= is in the URL (from email link), jump straight to reset step
+  useEffect(() => {
+    const t = searchParams.get('token');
+    if (t) {
+      setResetToken(t);
+      setStep("reset");
+    }
+  }, [searchParams]);
 
   const handleRequestReset = async (e) => {
     e.preventDefault();
@@ -40,26 +50,27 @@ const ForgotPassword = () => {
         body: JSON.stringify({ email })
       });
 
-      const data = await response.json();
-      setIsLoading(false);
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        setError(data.error || 'Failed to request password reset');
+        setError(data.error || data.errors?.[0]?.msg || data.message || 'Failed to request password reset');
         return;
       }
 
       if (data.status === 'success') {
         setMessage(data.message || "Password reset link has been sent to your email.");
-        setStep("reset");
-        // In development, we get the token directly
+        // Only jump to reset step in dev mode when token is returned directly
         if (data.resetToken) {
           setResetToken(data.resetToken);
+          setStep("reset");
         }
       } else {
-        setError(data.error || 'Failed to process password reset request');
+        setError(data.error || data.errors?.[0]?.msg || data.message || 'Failed to process password reset request');
       }
     } catch (err) {
       setError('An error occurred. Please try again later.');
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -83,8 +94,8 @@ const ForgotPassword = () => {
       return;
     }
 
-    if (newPassword.length < 6) {
-      setError("Password must be at least 6 characters long");
+    if (newPassword.length < 8 || !/(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/.test(newPassword)) {
+      setError("Password must be 8+ characters with uppercase, lowercase and a number");
       return;
     }
 
@@ -100,10 +111,10 @@ const ForgotPassword = () => {
         })
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        setError(data.error || 'Failed to reset password');
+        setError(data.error || data.errors?.[0]?.msg || data.message || 'Failed to reset password');
         return;
       }
 
@@ -139,10 +150,10 @@ const ForgotPassword = () => {
         })
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        setError(data.error || 'Verification failed');
+        setError(data.error || data.errors?.[0]?.msg || data.message || 'Verification failed');
         return;
       }
 

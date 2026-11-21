@@ -2,6 +2,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const mongoose = require('mongoose');
+const { OAuth2Client } = require('google-auth-library');
 const User = require('../models/User');
 const PendingUser = require('../models/PendingUser');
 const Session = require('../models/Session');
@@ -9,11 +10,44 @@ const { config } = require('../config');
 
 function generatePatientSerial() {
     const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    const rand = crypto.randomBytes(2).toString('hex').toUpperCase();
+    const rand = crypto.randomBytes(4).toString('hex').toUpperCase();
     return `PAT-${date}-${rand}`;
 }
 
 const emailService = require('../utils/emailService');
+
+// Shared session issuer used by login, verifyEmail, devLogin, googleAuth
+const issueSession = async (req, res, user, message) => {
+    user.lastActive = new Date();
+    await user.save();
+
+    const token = jwt.sign(
+        { userId: user._id, role: user.role },
+        config.JWT_SECRET,
+        { expiresIn: '24h' }
+    );
+
+    const session = new Session({
+        userId: user._id,
+        token,
+        deviceInfo: req.headers['user-agent']
+    });
+    await session.save();
+
+    res.cookie('token', token, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'strict',
+        maxAge: 24 * 60 * 60 * 1000
+    });
+
+    return res.json({
+        message,
+        user: user.toObject(),
+        sessionId: session._id,
+        token
+    });
+};
 
 function maskEmail(email) {
     if (!email) return '';
@@ -26,7 +60,10 @@ function maskEmail(email) {
 
 exports.signup = async (req, res) => {
     try {
-        const { name, email, password, role = 'patient', patientInfo } = req.body;
+        const { name, password, patientInfo } = req.body;
+        const email = String(req.body.email || '').trim().toLowerCase();
+        const rawRole = req.body.role;
+        const role = ['patient', 'doctor'].includes(rawRole) ? rawRole : 'patient';
 
         if (!email || !password || !name) {
             return res.status(400).json({ success: false, error: "Please provide all required fields" });
@@ -40,7 +77,7 @@ exports.signup = async (req, res) => {
             patientInfoToSave = { ...patientInfo, serial: generatePatientSerial() };
         }
 
-        const existingUser = await User.findOne({ email: email.toLowerCase() });
+        const existingUser = await User.findOne({ email });
         if (existingUser) {
             return res.status(409).json({
                 success: false,
@@ -49,29 +86,28 @@ exports.signup = async (req, res) => {
             });
         }
 
-        let pending = await PendingUser.findOne({ email: email.toLowerCase() });
-        if (pending) {
-            await PendingUser.deleteOne({ _id: pending._id });
-        }
-
         const hashedPassword = await bcrypt.hash(password, 10);
         const otp = emailService.generateOTP();
 
-        const pendingUser = new PendingUser({
-            name,
-            email: email.toLowerCase(),
-            password: hashedPassword,
-            otp,
-            role,
-            patientInfo: patientInfoToSave
-        });
-        await pendingUser.save();
+        await PendingUser.findOneAndReplace(
+            { email },
+            {
+                name,
+                email,
+                password: hashedPassword,
+                otp,
+                role,
+                ...(patientInfoToSave && { patientInfo: patientInfoToSave }),
+                createdAt: new Date()
+            },
+            { upsert: true, new: true }
+        );
 
         try {
             await emailService.sendOTPEmail(email, name, otp);
         } catch (emailError) {
             console.error('Email sending failed:', emailError.message);
-            await PendingUser.deleteOne({ _id: pendingUser._id });
+            await PendingUser.deleteOne({ email });
             return res.status(500).json({
                 success: false,
                 error: "Email service is not configured properly. User registration requires email verification.",
@@ -115,7 +151,20 @@ exports.verifyEmail = async (req, res) => {
             role,
             patientInfo
         });
-        await newUser.save();
+        try {
+            await newUser.save();
+        } catch (e) {
+            if (e.code === 11000 && e.keyPattern?.['patientInfo.serial']) {
+                // Serial collision — retry with a new one
+                newUser.patientInfo = { ...newUser.patientInfo, serial: generatePatientSerial() };
+                await newUser.save();
+            } else if (e.code === 11000) {
+                await PendingUser.deleteOne({ _id: pendingUser._id });
+                return res.status(409).json({ error: 'An account with this email already exists.' });
+            } else {
+                throw e;
+            }
+        }
         await PendingUser.deleteOne({ _id: pendingUser._id });
 
         const token = jwt.sign(
@@ -314,5 +363,107 @@ exports.validateSession = async (req, res) => {
         if (err.name === 'JsonWebTokenError') return res.status(401).json({ error: 'Invalid token' });
         if (err.name === 'TokenExpiredError') return res.status(401).json({ error: 'Token expired' });
         res.status(500).json({ error: err.message });
+    }
+};
+
+exports.devLogin = async (req, res) => {
+    if (process.env.NODE_ENV !== 'development') {
+        return res.status(404).json({ error: 'Not found' });
+    }
+    const ip = req.ip || '';
+    const loopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
+    if (!loopback.includes(ip)) {
+        return res.status(403).json({ error: 'Dev login only available from loopback' });
+    }
+    const accessKey = req.body.accessKey || req.headers['x-dev-access-key'] || '';
+    const devKey = process.env.DEV_ACCESS_KEY || '';
+    if (devKey.length < 16) {
+        return res.status(500).json({ error: 'DEV_ACCESS_KEY must be at least 16 characters' });
+    }
+    // Timing-safe comparison via SHA-256 hashes
+    const sha = (s) => crypto.createHash('sha256').update(s).digest();
+    if (!crypto.timingSafeEqual(sha(accessKey), sha(devKey))) {
+        return res.status(403).json({ error: 'Invalid dev access key' });
+    }
+    const role = req.body.role;
+    if (!['patient', 'doctor', 'admin'].includes(role)) {
+        return res.status(400).json({ error: 'role must be patient, doctor, or admin' });
+    }
+    const email = `dev-${role}@neurovision.local`;
+    let user = await User.findOne({ email });
+    if (!user) {
+        const hashedPw = await bcrypt.hash(crypto.randomBytes(16).toString('hex'), 10);
+        user = new User({ name: `Dev ${role.charAt(0).toUpperCase() + role.slice(1)}`, email, password: hashedPw, role, isEmailVerified: true });
+        await user.save();
+    }
+    return issueSession(req, res, user, `Dev login as ${role}`);
+};
+
+exports.googleAuth = async (req, res) => {
+    try {
+        const { credential, role, intent } = req.body;
+        if (!credential) return res.status(400).json({ error: 'Missing Google credential' });
+
+        const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+        let ticket;
+        try {
+            ticket = await client.verifyIdToken({ idToken: credential, audience: process.env.GOOGLE_CLIENT_ID });
+        } catch (e) {
+            return res.status(401).json({ error: 'Invalid Google token' });
+        }
+        const payload = ticket.getPayload();
+        if (!payload.email_verified) {
+            return res.status(401).json({ error: 'Google account email is not verified' });
+        }
+        const { sub: googleId, email, name, picture } = payload;
+        const normalizedEmail = email.toLowerCase();
+
+        // Try to find existing user by googleId or email
+        let user = await User.findOne({ googleId }) || await User.findOne({ email: normalizedEmail });
+
+        if (user) {
+            // Link googleId/picture if not already set
+            if (!user.googleId) user.googleId = googleId;
+            if (picture && !user.picture) user.picture = picture;
+            await user.save();
+            return issueSession(req, res, user, 'Login successful');
+        }
+
+        // No user found — only allowed for signup intent
+        if (intent !== 'signup') {
+            return res.status(404).json({ error: 'No account found for this Google account. Please sign up first.' });
+        }
+
+        const newRole = ['patient', 'doctor'].includes(role) ? role : 'patient';
+        const patientInfo = req.body.patientInfo || {};
+
+        if (newRole === 'patient' && !patientInfo.dateOfBirth) {
+            return res.status(400).json({ error: 'Date of birth is required for patient registration' });
+        }
+
+        // Delete any pending registration for this email
+        await PendingUser.deleteOne({ email: normalizedEmail });
+
+        const hashedPw = await bcrypt.hash(crypto.randomBytes(16).toString('hex'), 10);
+        const newPatientInfo = newRole === 'patient'
+            ? { ...patientInfo, serial: generatePatientSerial() }
+            : undefined;
+
+        user = new User({
+            name,
+            email: normalizedEmail,
+            password: hashedPw,
+            role: newRole,
+            googleId,
+            picture,
+            isEmailVerified: true,
+            ...(newPatientInfo && { patientInfo: newPatientInfo })
+        });
+        await user.save();
+
+        return issueSession(req, res, user, 'Account created successfully');
+    } catch (error) {
+        console.error('Google auth error:', error);
+        res.status(500).json({ error: 'Internal server error' });
     }
 };

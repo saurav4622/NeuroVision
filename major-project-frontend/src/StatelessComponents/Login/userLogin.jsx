@@ -1,12 +1,15 @@
 import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 import Ballpit from "../../StatefullComponents/BallPitBg/BallPit.jsx";
 import Button from "../../StatefullComponents/ButtonLogin/LoginButton.jsx";
 import { API_BASE_URL } from "../../utils/apiConfig";
 import { useAuth } from "../../utils/authHelpers";
 import { encryptPayload } from "../../utils/crypto";
 import "./login.css";
+
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
 const UserLogin = () => {
   const navigate = useNavigate();
@@ -41,6 +44,46 @@ const UserLogin = () => {
       setRole(rememberedRole);
     }
   }, [navigate, auth]);
+
+  const handleDevLogin = async (devRole) => {
+    if (!import.meta.env.DEV) return;
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/auth/dev-login`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role: devRole, accessKey: import.meta.env.VITE_DEV_ACCESS_KEY })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) { setError(data.error || 'Dev login failed'); return; }
+      auth.setAuthData(null, data.user);
+      if (data.user?.role === 'admin') navigate('/admin');
+      else if (data.user?.role === 'doctor') navigate('/doctor');
+      else navigate('/dashboard');
+    } catch (err) {
+      setError('Dev login failed');
+    }
+  };
+
+  const handleGoogleLogin = async (credentialResponse) => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/auth/google`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ credential: credentialResponse.credential, role, intent: 'login' })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) { setError(data.error || data.message || 'Google login failed'); return; }
+      if (data.user) localStorage.setItem('user', JSON.stringify(data.user));
+      auth.setAuthData(null, data.user);
+      if (data.user?.role === 'admin') navigate('/admin');
+      else if (data.user?.role === 'doctor') navigate('/doctor');
+      else navigate('/dashboard');
+    } catch (err) {
+      setError('Google login failed. Please try again.');
+    }
+  };
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -252,6 +295,32 @@ const UserLogin = () => {
             <p>Don't have an account? <span onClick={() => navigate('/signup')}>Sign Up</span></p>
           </div>
         </form>
+
+        {/* Google Login */}
+        {GOOGLE_CLIENT_ID && (
+          <div style={{ marginTop: 16, display: 'flex', justifyContent: 'center' }}>
+            <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
+              <GoogleLogin
+                onSuccess={handleGoogleLogin}
+                onError={() => setError('Google login failed')}
+                shape="rectangular"
+                width="100%"
+              />
+            </GoogleOAuthProvider>
+          </div>
+        )}
+
+        {/* Dev quick-login bar — only visible in Vite dev mode */}
+        {import.meta.env.DEV && (
+          <div style={{ marginTop: 12, padding: '8px 12px', background: 'rgba(255,200,0,0.15)', borderRadius: 8, border: '1px dashed #f0a500' }}>
+            <div style={{ fontSize: 11, color: '#a07000', marginBottom: 6, fontWeight: 600 }}>⚡ Dev Quick-Login</div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button onClick={() => handleDevLogin('patient')} style={{ flex: 1, padding: '4px 0', borderRadius: 6, border: '1px solid #ccc', cursor: 'pointer', fontSize: 12 }}>User</button>
+              <button onClick={() => handleDevLogin('doctor')} style={{ flex: 1, padding: '4px 0', borderRadius: 6, border: '1px solid #ccc', cursor: 'pointer', fontSize: 12 }}>Doctor</button>
+              <button onClick={() => handleDevLogin('admin')} style={{ flex: 1, padding: '4px 0', borderRadius: 6, border: '1px solid #ccc', cursor: 'pointer', fontSize: 12 }}>Admin</button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

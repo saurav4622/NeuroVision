@@ -2,11 +2,15 @@ import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 import toast, { Toaster } from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
+import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 import SignupLoader from "../../StatefullComponents/SignupLoader/SignupLoader";
 import { API_BASE_URL } from "../../utils/apiConfig";
 import { encryptPayload } from "../../utils/crypto";
+import { useAuth } from "../../utils/authHelpers";
 import "./login-button.css";
 import "./userSignUp.css";
+
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
 // Suppress console in production
 if (import.meta.env.MODE === 'production') {
@@ -31,6 +35,7 @@ const UserSignUp = () => {
   const [loading, setLoading] = useState(false);
   
   const navigate = useNavigate();
+  const { setAuthData } = useAuth();
 
   const validateField = (name, value) => {
     let error = '';
@@ -128,6 +133,7 @@ const UserSignUp = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
     if (!validateForm()) {
       const firstError = document.querySelector('.field-error');
       if (firstError) firstError.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -149,7 +155,7 @@ const UserSignUp = () => {
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
         body: JSON.stringify(encrypted)
       });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({ error: `Server error (${response.status})` }));
       
       if (response.ok) {
         setLoading(false);
@@ -173,6 +179,34 @@ const UserSignUp = () => {
       if (error.message !== 'Failed to register') {
         toast.error(error.message || 'An error occurred during registration');
       }
+    }
+  };
+
+  const googleReady = form.role !== 'patient' || (form.patientInfo.dateOfBirth && form.patientInfo.gender);
+
+  const handleGoogleSignup = async (credentialResponse) => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/auth/google`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          credential: credentialResponse.credential,
+          intent: 'signup',
+          role: form.role,
+          ...(form.role === 'patient' && { patientInfo: form.patientInfo })
+        })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        toast.error(data.error || data.message || 'Google sign-up failed');
+        return;
+      }
+      setAuthData(null, data.user);
+      if (data.user?.role === 'doctor') navigate('/doctor');
+      else navigate('/dashboard');
+    } catch (err) {
+      toast.error('Google sign-up failed. Please try again.');
     }
   };
 
@@ -365,6 +399,25 @@ const UserSignUp = () => {
               </a>
             </div>
           </div>
+          {GOOGLE_CLIENT_ID ? (
+            <div style={{ marginTop: 16 }}>
+              {googleReady ? (
+                <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
+                  <GoogleLogin
+                    onSuccess={handleGoogleSignup}
+                    onError={() => toast.error('Google sign-up failed')}
+                    text="signup_with"
+                    shape="rectangular"
+                    width="100%"
+                  />
+                </GoogleOAuthProvider>
+              ) : (
+                <div style={{ color: '#888', fontSize: 13, textAlign: 'center' }}>
+                  {form.role === 'patient' ? 'Fill in Date of Birth and Gender to enable Google Sign-Up' : ''}
+                </div>
+              )}
+            </div>
+          ) : null}
         </form>
         )}
       </div>

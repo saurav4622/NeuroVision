@@ -80,7 +80,7 @@ const VerifyOtp = () => {
         setResendMsg("OTP resent to your email.");
       } else {
         const errorMessage = data.error || "Failed to resend OTP";
-        if (/user not found/i.test(errorMessage)) {
+        if (/no pending registration|user not found/i.test(errorMessage)) {
           setExpired(true);
           setError("Your verification session expired. Please sign up again.");
         } else {

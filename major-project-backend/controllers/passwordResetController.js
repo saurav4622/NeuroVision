@@ -1,77 +1,53 @@
 const User = require('../models/User');
+const Session = require('../models/Session');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
-const nodemailer = require('nodemailer');
+const emailService = require('../utils/emailService');
 
 const generateResetToken = () => {
     return crypto.randomBytes(32).toString('hex');
 };
 
-// Helper to send email
-const sendRecoveryEmail = async (to, name, serial, token) => {
-    const transporter = nodemailer.createTransport({
-        service: 'gmail',
-        auth: {
-            user: process.env.EMAIL_USER,
-            pass: process.env.EMAIL_PASS
-        }
-    });
-    const mailOptions = {
-        from: process.env.EMAIL_USER,
-        to,
-        subject: 'Password Recovery - Alzheimer Detection System',
-        html: `<p>Hi ${name},</p>
-               <p>We received a request to reset your password. Please use the following link to reset your password:</p>
-               <p><a href="${process.env.FRONTEND_URL}/reset-password?token=${token}">Reset Password</a></p>
-               <p>Your Patient Serial: <b>${serial}</b></p>
-               <p>If you did not request this, please ignore this email.</p>`
-    };
-    await transporter.sendMail(mailOptions);
-};
+const sha256 = (v) => crypto.createHash('sha256').update(v).digest('hex');
+const buildResetLink = (token) =>
+    `${(process.env.FRONTEND_URL || '').replace(/\/+$/, '')}/reset-password?token=${token}`;
+const PASSWORD_RE = /(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/;
 
 exports.verifyUser = async (req, res) => {
     try {
-        const { email, dateOfBirth, emailConfirm } = req.body;
-        
-        // Use timing-safe comparison for email
-        if (crypto.timingSafeEqual(Buffer.from(email), Buffer.from(emailConfirm)) === false) {
+        const email = String(req.body.email || '').trim().toLowerCase();
+        const emailConfirm = String(req.body.emailConfirm || '').trim().toLowerCase();
+        const { dateOfBirth } = req.body;
+
+        if (!email || email !== emailConfirm) {
             return res.status(400).json({ error: 'Email addresses do not match' });
         }
 
-        // Add delay to prevent user enumeration
         await new Promise(resolve => setTimeout(resolve, 500));
 
-        const user = await User.findOne({ email }).select('+patientInfo.dateOfBirth name patientInfo.serial');
-
+        const user = await User.findOne({ email });
         if (!user) {
-            // Return same message as invalid DOB to prevent user enumeration
             return res.status(400).json({ error: 'Invalid verification details' });
         }
 
-        // Check if user is a patient and verify DOB
         if (user.role === 'patient' && user.patientInfo?.dateOfBirth) {
-            const userDOB = new Date(user.patientInfo.dateOfBirth).toISOString().split('T')[0];
-            const providedDOB = new Date(dateOfBirth).toISOString().split('T')[0];
-            
-            if (userDOB !== providedDOB) {
+            const provided = new Date(dateOfBirth);
+            if (isNaN(provided.getTime()) ||
+                user.patientInfo.dateOfBirth.toISOString().slice(0, 10) !== provided.toISOString().slice(0, 10)) {
                 return res.status(400).json({ error: 'Invalid verification details' });
             }
         }
 
-        // Generate a verification token that expires in 10 minutes
-        const verificationToken = crypto.randomBytes(32).toString('hex');
-        user.resetToken = verificationToken;
-        user.resetTokenExpiry = new Date(Date.now() + 600000); // 10 minutes
+        const token = generateResetToken();
+        user.resetToken = sha256(token);
+        user.resetTokenExpiry = new Date(Date.now() + 10 * 60 * 1000);
         await user.save();
 
-        // Send recovery email
-        await sendRecoveryEmail(user.email, user.name, user.patientInfo?.serial || '', verificationToken);
+        await emailService.sendPasswordResetEmail(
+            user.email, user.name, buildResetLink(token), user.patientInfo?.serial, 10
+        );
 
-        res.json({ 
-            status: 'success', 
-            verified: true,
-            message: 'Recovery email sent to your address.'
-        });
+        res.json({ status: 'success', verified: true, message: 'Recovery email sent to your address.' });
     } catch (error) {
         console.error('User verification error:', error);
         res.status(500).json({ error: 'Internal server error' });
@@ -80,29 +56,37 @@ exports.verifyUser = async (req, res) => {
 
 exports.requestPasswordReset = async (req, res) => {
     try {
-        const { email } = req.body;
+        const email = String(req.body.email || '').trim().toLowerCase();
+        if (!email) return res.status(400).json({ error: 'Email is required' });
+
+        const generic = {
+            status: 'success',
+            message: 'If an account exists for that email, a reset link has been sent.'
+        };
+
         const user = await User.findOne({ email });
+        if (!user) return res.json(generic);
 
-        if (!user) {
-            return res.status(404).json({ error: 'User not found' });
-        }
-
-        // Generate reset token and expiry
-        const resetToken = generateResetToken();
-        const resetTokenExpiry = Date.now() + 3600000; // 1 hour from now
-
-        // Save reset token and expiry to user
-        user.resetToken = resetToken;
-        user.resetTokenExpiry = resetTokenExpiry;
+        const token = generateResetToken();
+        user.resetToken = sha256(token);
+        user.resetTokenExpiry = new Date(Date.now() + 60 * 60 * 1000);
         await user.save();
 
-        // TODO: Send email with reset link
-        // For development, return both message and token
-        res.json({
-            status: 'success',
-            message: 'Password reset instructions sent to your email',
-            resetToken: resetToken, // This would be removed in production
-        });
+        const link = buildResetLink(token);
+        try {
+            await emailService.sendPasswordResetEmail(user.email, user.name, link, user.patientInfo?.serial, 60);
+        } catch (mailErr) {
+            console.error('Reset email failed:', mailErr.message);
+            if (process.env.NODE_ENV !== 'development') {
+                return res.status(502).json({ error: 'Could not send the reset email. Please try again shortly.' });
+            }
+        }
+
+        if (process.env.NODE_ENV === 'development') {
+            generic.resetToken = token;
+            generic.resetLink = link;
+        }
+        res.json(generic);
     } catch (error) {
         console.error('Password reset request error:', error);
         res.status(500).json({ error: 'Internal server error' });
@@ -113,26 +97,27 @@ exports.resetPassword = async (req, res) => {
     try {
         const { token, newPassword } = req.body;
 
-        const user = await User.findOne({
-            resetToken: token,
-            resetTokenExpiry: { $gt: Date.now() }
-        });
-
-        if (!user) {
-            return res.status(400).json({
-                error: 'Invalid or expired reset token'
-            });
+        if (typeof token !== 'string' || !token) {
+            return res.status(400).json({ error: 'Invalid or expired reset token' });
+        }
+        if (typeof newPassword !== 'string' || newPassword.length < 8 || !PASSWORD_RE.test(newPassword)) {
+            return res.status(400).json({ error: 'Password must be 8+ characters with uppercase, lowercase and a number' });
         }
 
-        // Hash the new password
-        const salt = await bcrypt.genSalt(10);
-        const hashedPassword = await bcrypt.hash(newPassword, salt);
+        const user = await User.findOne({
+            resetToken: sha256(token),
+            resetTokenExpiry: { $gt: new Date() }
+        });
+        if (!user) {
+            return res.status(400).json({ error: 'Invalid or expired reset token' });
+        }
 
-        // Update user's password and clear reset token
-        user.password = hashedPassword;
+        user.password = await bcrypt.hash(newPassword, 10);
         user.resetToken = undefined;
         user.resetTokenExpiry = undefined;
         await user.save();
+
+        await Session.updateMany({ userId: user._id }, { isValid: false });
 
         res.json({ message: 'Password successfully reset' });
     } catch (error) {
