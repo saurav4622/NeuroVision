@@ -102,7 +102,7 @@ exports.verifyEmail = async (req, res) => {
             return res.status(400).json({ error: 'No pending registration found for this email.' });
         }
 
-        if (pendingUser.otp !== otp) {
+        if (String(pendingUser.otp) !== String(otp).trim()) {
             return res.status(400).json({ error: 'Invalid OTP.' });
         }
 

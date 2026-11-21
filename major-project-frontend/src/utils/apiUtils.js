@@ -80,10 +80,10 @@ export const endpoints = {
     changePassword: '/api/admin/change-password',
   },
   doctor: {
-    dashboard: '/doctor/dashboard',
-    patientDetails: '/doctor/patient-details',
+    dashboard: '/api/doctor/dashboard',
+    patientDetails: '/api/doctor/patient-details',
   },
   predict: {
-    predictAlzheimer: '/predict/alzheimer',
+    predictAlzheimer: '/api/predict',
   }
 };

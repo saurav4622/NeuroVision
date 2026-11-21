@@ -5,7 +5,7 @@ const {
 } = require('../controllers/predictController');
 const upload = require('../middleware/upload');
 
-router.post('/', upload.single('file'), predict);
+router.post('/', upload.handleSingle('file'), predict);
 
 // Add a test endpoint to verify the predict route is registered
 router.get('/', (req, res) => {

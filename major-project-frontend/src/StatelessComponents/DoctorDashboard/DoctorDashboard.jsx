@@ -311,7 +311,7 @@ const DoctorDashboard = () => {
                     <td>{appt.patientName || 'Unknown'}</td>
                     <td>{appt.classification || 'N/A'}</td>
                     <td>
-                      <button onClick={() => navigate(`/doctor/patient/${appt._id}`)}>
+                      <button onClick={() => navigate(`/doctor/patient/${appt.patient}`)}>
                         View Details
                       </button>
                     </td>
