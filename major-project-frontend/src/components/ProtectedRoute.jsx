@@ -16,15 +16,17 @@ const ProtectedRoute = ({ element: Component, allowedRoles = [] }) => {
         const storedUserString = localStorage.getItem('user');
         const storedUser = storedUserString ? JSON.parse(storedUserString) : null;
 
-        // Developer bypass (optional, ignores secure cookie for local dev)
-        const devToken = localStorage.getItem('token');
-        if (devToken === 'dev-bypass-token' && storedUser) {
-          if (isMounted) {
-            setUser(storedUser);
-            setIsAuthenticated(true);
-            setLoading(false);
+        // Developer bypass — only active in Vite dev mode; real dev-login is preferred
+        if (import.meta.env.DEV) {
+          const devToken = localStorage.getItem('token');
+          if (devToken === 'dev-bypass-token' && storedUser) {
+            if (isMounted) {
+              setUser(storedUser);
+              setIsAuthenticated(true);
+              setLoading(false);
+            }
+            return;
           }
-          return;
         }
 
         // Validate session entirely via httpOnly cookie.

@@ -1,70 +1,53 @@
 const jwt = require('jsonwebtoken');
 const { config } = require('../config');
 const User = require('../models/User');
+const Session = require('../models/Session');
 
 const adminAuth = async (req, res, next) => {
     try {
-        // Get token from different possible locations
-        let token = req.header('Authorization') || req.header('authorization');
-        
-        // Check query string if no header
-        if (!token && req.query.token) {
-            token = req.query.token;
+        // Get token from Authorization header or httpOnly cookie only — no query-string
+        let token = req.cookies?.token
+            ?? (req.headers.authorization?.startsWith('Bearer ')
+                ? req.headers.authorization.slice(7)
+                : req.headers.authorization || null);
+
+        if (typeof token !== 'string' || !token) {
+            return res.status(401).json({ error: 'Authentication required' });
         }
 
-        // Ensure token is a string before using string methods
-        if (!token || typeof token !== 'string') {
-            console.log('Invalid token type');
-            return res.status(400).json({ 
-                error: 'Invalid token',
-                details: 'Token must be a string'
-            });
-        }
-        // Format token - remove 'Bearer ' if present
-        if (token.startsWith('Bearer ')) {
-            token = token.slice(7);
-        }
-
-        // Verify token
+        // Verify JWT (HS256 only)
         let decoded;
         try {
-            decoded = jwt.verify(token, config.JWT_SECRET);
-            console.log('Token decoded successfully:', { userId: decoded.userId, role: decoded.role });
+            decoded = jwt.verify(token, config.JWT_SECRET, { algorithms: ['HS256'] });
         } catch (jwtError) {
-            console.error('JWT Verification failed:', jwtError.message);
-            return res.status(401).json({ 
-                error: 'Invalid token',
-                details: 'Token verification failed'
-            });
+            console.error('Admin JWT verification failed:', jwtError.message);
+            return res.status(401).json({ error: 'Invalid or expired token' });
         }
 
-        // Find admin user
+        // Validate session in DB
+        const session = await Session.findOne({ token, isValid: true });
+        if (!session) {
+            return res.status(401).json({ error: 'Session expired or invalid' });
+        }
+
+        // Load user and confirm admin role from DB (not just from JWT claim)
         const user = await User.findById(decoded.userId);
         if (!user) {
-            console.log('User not found:', decoded.userId);
-            return res.status(404).json({ 
-                error: 'User not found',
-                details: 'The user associated with this token no longer exists'
-            });
+            return res.status(401).json({ error: 'User not found' });
         }
-
         if (user.role !== 'admin') {
-            console.log('Non-admin access attempt:', { userId: user._id, role: user.role });
-            return res.status(403).json({ 
-                error: 'Access denied',
-                details: 'This endpoint requires admin privileges'
-            });
+            return res.status(403).json({ error: 'Access denied' });
         }
 
-        console.log('Admin access granted:', { userId: user._id, role: user.role });
+        session.lastActive = new Date();
+        await session.save();
+
         req.user = user;
+        req.session = session;
         next();
     } catch (error) {
         console.error('Admin auth error:', error);
-        res.status(500).json({ 
-            error: 'Server error',
-            details: 'An unexpected error occurred while authenticating'
-        });
+        res.status(500).json({ error: 'Server error' });
     }
 };
 

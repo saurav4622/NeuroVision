@@ -30,9 +30,7 @@ const predict = async (req, res) => {
                 console.error('Hugging Face AI Server Error:', errorText);
                 return res.status(502).json({
                     error: 'AI Server Error',
-                    message: 'AI Server Error',
-                    details: errorText,
-                    upstreamStatus: response.status
+                    message: 'AI Server Error'
                 });
             }
 
@@ -54,8 +52,7 @@ const predict = async (req, res) => {
         console.error('Error during prediction routing:', error);
         res.status(500).json({
             error: 'Internal server error while contacting AI',
-            message: 'Internal server error while contacting AI',
-            details: error.message
+            message: 'Internal server error while contacting AI'
         });
     }
 };

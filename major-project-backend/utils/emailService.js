@@ -1,6 +1,17 @@
 // Using standard fetch (HTTPS) to bypass Render's SMTP firewall
 const crypto = require('crypto');
 
+// Escape user-supplied values before embedding in HTML email bodies
+const escapeHtml = (str) => {
+    if (typeof str !== 'string') return '';
+    return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#x27;');
+};
+
 // Generate a 6-digit OTP
 exports.generateOTP = () => crypto.randomInt(100000, 1000000).toString();
 
@@ -40,7 +51,8 @@ const sendBrevoEmail = async (toEmail, toName, subject, htmlContent) => {
 // Send OTP verification email
 exports.sendOTPEmail = async (to, name, otp) => {
     const subject = 'Email Verification - Alzheimer Detection System';
-    const html = `<p>Hi ${name},</p>
+    const safeName = escapeHtml(name);
+    const html = `<p>Hi ${safeName},</p>
                    <p>Thank you for signing up. Your verification code is:</p>
                    <h2 style="text-align: center; font-size: 32px; padding: 10px; background-color: #f0f0f0; border-radius: 5px;">${otp}</h2>
                    <p>Please enter this code to verify your email address.</p>
@@ -51,10 +63,12 @@ exports.sendOTPEmail = async (to, name, otp) => {
 
 exports.sendPasswordResetEmail = async (to, name, resetLink, serial, validMinutes = 60) => {
     const subject = 'Password Recovery - Alzheimer Detection System';
-    const html = `<p>Hi ${name},</p>
+    const safeName = escapeHtml(name);
+    const safeSerial = escapeHtml(serial);
+    const html = `<p>Hi ${safeName},</p>
                    <p>We received a request to reset your password. This link is valid for ${validMinutes} minutes:</p>
                    <p><a href="${resetLink}">Reset Password</a></p>
-                   ${serial ? `<p>Your Patient Serial: <b>${serial}</b></p>` : ''}
+                   ${safeSerial ? `<p>Your Patient Serial: <b>${safeSerial}</b></p>` : ''}
                    <p>If you did not request this, please ignore this email.</p>`;
     await sendBrevoEmail(to, name, subject, html);
 };
@@ -62,8 +76,10 @@ exports.sendPasswordResetEmail = async (to, name, resetLink, serial, validMinute
 // Send email to patient with doctor assignment
 exports.sendDoctorAssignmentEmail = async (patientEmail, patientName, doctorName) => {
     const subject = 'Doctor Assigned - Alzheimer Detection System';
-    const html = `<p>Hi ${patientName},</p>
-                   <p>We're pleased to inform you that Dr. ${doctorName} has been assigned as your doctor.</p>
+    const safeName = escapeHtml(patientName);
+    const safeDoctorName = escapeHtml(doctorName);
+    const html = `<p>Hi ${safeName},</p>
+                   <p>We're pleased to inform you that Dr. ${safeDoctorName} has been assigned as your doctor.</p>
                    <p>They will now have access to your medical records and reports, and will be able to provide guidance on your condition.</p>
                    <p>If you have any questions, please contact our support team.</p>`;
     await sendBrevoEmail(patientEmail, patientName, subject, html);
@@ -72,8 +88,10 @@ exports.sendDoctorAssignmentEmail = async (patientEmail, patientName, doctorName
 // Send notification email to doctor about new report
 exports.sendNewReportNotificationEmail = async (doctorEmail, doctorName, patientName) => {
     const subject = 'New Patient Report Available - Alzheimer Detection System';
-    const html = `<p>Hi Dr. ${doctorName},</p>
-                   <p>A new report has been generated for your patient ${patientName}.</p>
+    const safeDoctorName = escapeHtml(doctorName);
+    const safePatientName = escapeHtml(patientName);
+    const html = `<p>Hi Dr. ${safeDoctorName},</p>
+                   <p>A new report has been generated for your patient ${safePatientName}.</p>
                    <p>Please log in to your dashboard to review the report and provide your assessment.</p>`;
     await sendBrevoEmail(doctorEmail, doctorName, subject, html);
 };
@@ -81,8 +99,10 @@ exports.sendNewReportNotificationEmail = async (doctorEmail, doctorName, patient
 // Send report status update to patient
 exports.sendReportStatusUpdateEmail = async (patientEmail, patientName, status) => {
     const subject = 'Report Status Update - Alzheimer Detection System';
-    const html = `<p>Hi ${patientName},</p>
-                   <p>Your report status has been updated to: <strong>${status}</strong></p>
+    const safeName = escapeHtml(patientName);
+    const safeStatus = escapeHtml(status);
+    const html = `<p>Hi ${safeName},</p>
+                   <p>Your report status has been updated to: <strong>${safeStatus}</strong></p>
                    <p>Please log in to your dashboard to view any comments or recommendations from your doctor.</p>`;
     await sendBrevoEmail(patientEmail, patientName, subject, html);
 };

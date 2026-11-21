@@ -4,6 +4,7 @@ const SystemConfig = require('../models/SystemConfig');
 const Appointment = require('../models/Appointment');
 const Report = require('../models/Report');
 const bcrypt = require('bcryptjs');
+const Session = require('../models/Session');
 
 // Initialize system configuration once MongoDB is connected
 function initializeSystemConfig() {
@@ -30,7 +31,7 @@ exports.getDoctors = async (req, res) => {
     try {
         const sort = req.query.sort || 'createdAt';
         const doctors = await User.find({ role: 'doctor' })
-            .select('-password')
+            .select('-password -resetToken -resetTokenExpiry -emailVerificationOTP -otpExpiry -googleId')
             .sort({ [sort]: 1 });
         res.json(doctors);
     } catch (error) {
@@ -44,7 +45,7 @@ exports.getPatients = async (req, res) => {
     try {
         const sort = req.query.sort || 'createdAt';
         const patients = await User.find({ role: 'patient' })
-            .select('-password')
+            .select('-password -resetToken -resetTokenExpiry -emailVerificationOTP -otpExpiry -googleId')
             .sort({ [sort]: 1 })
             .lean();
         // For each patient, get latest report and attach classificationType
@@ -200,7 +201,7 @@ exports.getAdmins = async (req, res) => {
     try {
         const sort = req.query.sort || 'createdAt';
         const admins = await User.find({ role: 'admin' })
-            .select('-password')
+            .select('-password -resetToken -resetTokenExpiry -emailVerificationOTP -otpExpiry -googleId')
             .sort({ [sort]: 1 });
         res.json(admins);
     } catch (error) {
@@ -229,7 +230,10 @@ exports.changePassword = async (req, res) => {
     const hashed = await bcrypt.hash(newPassword, 10);
     admin.password = hashed;
     await admin.save();
-    
+
+    // Invalidate all existing sessions so the old password can't be reused
+    await Session.updateMany({ userId: admin._id }, { isValid: false });
+
     res.json({ message: 'Password updated successfully' });
   } catch (error) {
     console.error('Error changing password:', error);

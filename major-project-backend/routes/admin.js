@@ -14,18 +14,6 @@ const {
 const { check, validationResult } = require('express-validator');
 const crypto = require('crypto');
 
-// Debug middleware
-router.use((req, res, next) => {
-    console.log('Admin Route Request:', {
-        path: req.path,
-        method: req.method,
-        headers: req.headers,
-        query: req.query,
-        body: req.body
-    });
-    next();
-});
-
 // Define authentication middleware for all routes
 const authenticate = adminAuth;
 

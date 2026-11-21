@@ -15,7 +15,7 @@ const fileFilter = (req, file, cb) => {
 const upload = multer({
     storage,
     fileFilter,
-    limits: { fileSize: 10 * 1024 * 1024 } // 10MB for MRI images
+    limits: { fileSize: 10 * 1024 * 1024, files: 1 } // 10MB for MRI images; 1 file max
 });
 
 // Converts multer errors into 400 JSON using the existing `error` key.

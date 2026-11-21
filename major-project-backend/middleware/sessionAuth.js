@@ -11,7 +11,7 @@ const sessionAuth = async (req, res, next) => {
         }
 
         // Verify JWT
-        const decoded = jwt.verify(token, config.JWT_SECRET);
+        const decoded = jwt.verify(token, config.JWT_SECRET, { algorithms: ['HS256'] });
 
         // Check if session exists and is valid
         const session = await Session.findOne({ 
@@ -38,7 +38,7 @@ const sessionAuth = async (req, res, next) => {
         if (err.name === 'TokenExpiredError') {
             return res.status(401).json({ error: 'Token expired' });
         }
-        res.status(500).json({ error: err.message });
+        res.status(500).json({ error: 'Internal server error' });
     }
 };
 

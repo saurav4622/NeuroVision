@@ -318,31 +318,32 @@ exports.login = async (req, res) => {
         });
     } catch (err) {
         console.error('Login error:', err);
-        res.status(500).json({ error: err.message });
+        res.status(500).json({ error: 'Internal server error' });
     }
 };
 
 exports.logout = async (req, res) => {
     try {
         const token = req.cookies?.token ?? (req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : null);
-        if (!token) {
-            return res.status(400).json({ error: 'No token provided' });
+        if (typeof token !== 'string' || !token) {
+            return res.status(400).json({ error: 'Invalid token' });
         }
         await Session.findOneAndUpdate({ token }, { isValid: false });
         res.clearCookie('token');
         res.json({ message: 'Logged out successfully' });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        console.error('Logout error:', err);
+        res.status(500).json({ error: 'Internal server error' });
     }
 };
 
 exports.validateSession = async (req, res) => {
     try {
         const token = req.cookies?.token ?? (req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : null);
-        if (!token) {
-            return res.status(401).json({ error: 'No token provided' });
+        if (typeof token !== 'string' || !token) {
+            return res.status(401).json({ error: 'Invalid token' });
         }
-        const decoded = jwt.verify(token, config.JWT_SECRET);
+        const decoded = jwt.verify(token, config.JWT_SECRET, { algorithms: ['HS256'] });
         const session = await Session.findOne({ token, isValid: true });
 
         if (!session) {

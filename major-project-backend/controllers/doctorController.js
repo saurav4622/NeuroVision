@@ -51,7 +51,7 @@ exports.getPatientDetails = async (req, res) => {
             _id: patientId,
             assignedDoctor: doctorId,
             role: 'patient'
-        }).select('-password').lean();
+        }).select('-password -resetToken -resetTokenExpiry -emailVerificationOTP -otpExpiry -googleId').lean();
         if (!patient) {
             return res.status(404).json({ error: 'Patient not found or not assigned to you' });
         }
