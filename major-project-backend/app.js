@@ -8,7 +8,6 @@ const adminRoutes = require('./routes/admin');
 const predictRoutes = require('./routes/predict');
 const passwordResetRoutes = require('./routes/passwordReset');
 const doctorRoutes = require('./routes/doctor');
-const { authLimiter } = require('./middleware/rateLimit');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -94,7 +93,7 @@ if (process.env.NODE_ENV !== 'production') {
   console.log('Loaded PORT:', process.env.PORT);
 }
 
-app.use('/api/auth', authLimiter, authRoutes);
+app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/predict', predictRoutes);
 app.use('/api/password', passwordResetRoutes);

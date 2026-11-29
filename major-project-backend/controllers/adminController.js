@@ -71,20 +71,57 @@ exports.getPatients = async (req, res) => {
     }
 };
 
-// Delete user
+// Delete user (hardened: no self-delete, role check, last-admin guard, cascade cleanup)
 exports.deleteUser = async (req, res) => {
     try {
         const { userType, id } = req.params;
-        console.log(`Attempting to delete user: type=${userType}, id=${id}`);
-        
-        const deletedUser = await User.findByIdAndDelete(id);
-        console.log('Delete result:', deletedUser ? 'User found and deleted' : 'No user found');
-        
-        if (!deletedUser) {
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({ error: 'Invalid user ID' });
+        }
+
+        if (req.user && String(req.user._id) === String(id)) {
+            return res.status(400).json({ error: 'Cannot delete your own account' });
+        }
+
+        const targetUser = await User.findById(id);
+        if (!targetUser) {
             return res.status(404).json({ error: 'User not found' });
         }
-        
-        res.json({ 
+
+        if (userType && targetUser.role !== userType) {
+            return res.status(400).json({ error: `User role mismatch: expected ${userType}, got ${targetUser.role}` });
+        }
+
+        if (targetUser.role === 'admin') {
+            const activeAdminCount = await User.countDocuments({
+                role: 'admin',
+                $or: [{ status: 'active' }, { status: { $exists: false } }]
+            });
+            if (activeAdminCount <= 1) {
+                return res.status(400).json({ error: 'Cannot delete the last admin' });
+            }
+        }
+
+        // Revoke all sessions immediately
+        await Session.updateMany({ userId: id }, { isValid: false });
+
+        // Clean up doctor/patient assignment links on other users
+        await Promise.all([
+            User.updateMany({ assignedDoctor: id }, { $unset: { assignedDoctor: '' } }),
+            User.updateMany({ assignedPatients: id }, { $pull: { assignedPatients: id } }),
+            Appointment.deleteMany({ $or: [{ patient: id }, { doctor: id }] }),
+            targetUser.role === 'patient'
+                ? Report.deleteMany({ patient: id })
+                : Promise.all([
+                    Report.updateMany({ doctor: id }, { $unset: { doctor: '' } }),
+                    Report.updateMany({ reviewedBy: id }, { $unset: { reviewedBy: '' } })
+                ])
+        ]);
+
+        const deletedUser = await User.findByIdAndDelete(id);
+
+        res.json({
             message: 'User deleted successfully',
             deletedUser: {
                 id: deletedUser._id,

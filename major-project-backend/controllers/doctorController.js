@@ -51,7 +51,7 @@ exports.getPatientDetails = async (req, res) => {
             _id: patientId,
             assignedDoctor: doctorId,
             role: 'patient'
-        }).select('-password -resetToken -resetTokenExpiry -emailVerificationOTP -otpExpiry -googleId').lean();
+        }).select('name email role status patientInfo assignedDoctor createdAt').lean();
         if (!patient) {
             return res.status(404).json({ error: 'Patient not found or not assigned to you' });
         }
@@ -121,7 +121,7 @@ exports.getAssignedPatients = async (req, res) => {
         
         // Get patients with their latest reports
         const patients = await User.find({ assignedDoctor: doctorId })
-            .select('-password')
+            .select('name email role status patientInfo assignedDoctor createdAt')
             .lean();
             
         // Get latest report for each patient
@@ -157,7 +157,7 @@ exports.getPatientsByCategory = async (req, res) => {
         
         // Get all patients assigned to this doctor
         const patients = await User.find({ assignedDoctor: doctorId })
-            .select('-password')
+            .select('name email role status patientInfo assignedDoctor createdAt')
             .lean();
             
         const patientIds = patients.map(p => p._id);

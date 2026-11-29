@@ -2,9 +2,10 @@ import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 import toast, { Toaster } from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
-import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
+import { GoogleLogin } from "@react-oauth/google";
 import SignupLoader from "../../StatefullComponents/SignupLoader/SignupLoader";
 import { API_BASE_URL } from "../../utils/apiConfig";
+import { apiClient } from "../../utils/apiUtils";
 import { encryptPayload } from "../../utils/crypto";
 import { useAuth } from "../../utils/authHelpers";
 import "./login-button.css";
@@ -152,6 +153,7 @@ const UserSignUp = () => {
       const encrypted = await encryptPayload(formattedForm);
       const response = await fetch(`${API_BASE_URL}/api/auth/signup`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
         body: JSON.stringify(encrypted)
       });
@@ -159,10 +161,18 @@ const UserSignUp = () => {
       
       if (response.ok) {
         setLoading(false);
+        if (data.autoVerified && data.token) {
+          setAuthData(data.token, data.user);
+          toast.success("Account created and verified!");
+          if (data.user?.role === 'doctor') navigate('/doctor');
+          else navigate('/dashboard');
+          return;
+        }
         toast.success("Account created successfully!"); // <-- 2. Added success toast
         
         // Small delay so they can see the success message before jumping to the OTP page
         setTimeout(() => {
+          localStorage.setItem('pendingVerificationEmail', form.email);
           navigate('/verify-otp', { state: { email: form.email } });
         }, 1500); 
         return;
@@ -182,31 +192,21 @@ const UserSignUp = () => {
     }
   };
 
-  const googleReady = form.role !== 'patient' || (form.patientInfo.dateOfBirth && form.patientInfo.gender);
-
   const handleGoogleSignup = async (credentialResponse) => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/auth/google`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          credential: credentialResponse.credential,
-          intent: 'signup',
-          role: form.role,
-          ...(form.role === 'patient' && { patientInfo: form.patientInfo })
-        })
+      const { data } = await apiClient.post('/api/auth/google', {
+        credential: credentialResponse.credential,
+        role: form.role,
+        ...(form.role === 'patient' && (form.patientInfo.dateOfBirth || form.patientInfo.gender)
+          ? { patientInfo: form.patientInfo }
+          : {})
       });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        toast.error(data.error || data.message || 'Google sign-up failed');
-        return;
-      }
-      setAuthData(null, data.user);
-      if (data.user?.role === 'doctor') navigate('/doctor');
+      setAuthData(data.token, data.user);
+      if (data.user?.role === 'admin') navigate('/admin');
+      else if (data.user?.role === 'doctor') navigate('/doctor');
       else navigate('/dashboard');
     } catch (err) {
-      toast.error('Google sign-up failed. Please try again.');
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Google sign-up failed. Please try again.');
     }
   };
 
@@ -399,25 +399,42 @@ const UserSignUp = () => {
               </a>
             </div>
           </div>
-          {GOOGLE_CLIENT_ID ? (
-            <div style={{ marginTop: 16 }}>
-              {googleReady ? (
-                <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
-                  <GoogleLogin
-                    onSuccess={handleGoogleSignup}
-                    onError={() => toast.error('Google sign-up failed')}
-                    text="signup_with"
-                    shape="rectangular"
-                    width="100%"
-                  />
-                </GoogleOAuthProvider>
-              ) : (
-                <div style={{ color: '#888', fontSize: 13, textAlign: 'center' }}>
-                  {form.role === 'patient' ? 'Fill in Date of Birth and Gender to enable Google Sign-Up' : ''}
-                </div>
-              )}
-            </div>
-          ) : null}
+          <div style={{ display: 'flex', alignItems: 'center', margin: '16px 0 12px', gap: 10 }}>
+            <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
+            <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>— OR —</span>
+            <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'center' }}>
+            {GOOGLE_CLIENT_ID ? (
+              <GoogleLogin
+                onSuccess={handleGoogleSignup}
+                onError={() => toast.error('Google sign-up failed')}
+                theme="filled_black"
+                shape="pill"
+                text="continue_with"
+                width="100%"
+              />
+            ) : (
+              <button
+                type="button"
+                disabled
+                title="Set VITE_GOOGLE_CLIENT_ID in major-project-frontend/.env to enable Google Sign-Up"
+                style={{
+                  width: '100%',
+                  padding: '10px 16px',
+                  borderRadius: 9999,
+                  border: '1px solid #cbd5e1',
+                  background: '#f1f5f9',
+                  color: '#64748b',
+                  fontSize: 14,
+                  fontWeight: 500,
+                  cursor: 'not-allowed',
+                }}
+              >
+                Continue with Google (set VITE_GOOGLE_CLIENT_ID)
+              </button>
+            )}
+          </div>
         </form>
         )}
       </div>

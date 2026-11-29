@@ -1,6 +1,9 @@
 const jwt = require('jsonwebtoken');
 const Session = require('../models/Session');
+const User = require('../models/User');
 const { config } = require('../config');
+
+const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 const sessionAuth = async (req, res, next) => {
     try {
@@ -11,6 +14,13 @@ const sessionAuth = async (req, res, next) => {
 
         if (!token || typeof token !== 'string') {
             return res.status(401).json({ error: 'Authentication required' });
+        }
+
+        // H4: CSRF check for cookie-authenticated state-changing requests
+        if (!bearerToken && STATE_CHANGING_METHODS.has(req.method)) {
+            if (req.headers['x-requested-with'] !== 'XMLHttpRequest') {
+                return res.status(403).json({ error: 'Forbidden: CSRF check failed' });
+            }
         }
 
         // Verify JWT
@@ -24,6 +34,15 @@ const sessionAuth = async (req, res, next) => {
 
         if (!session) {
             return res.status(401).json({ error: 'Session expired or invalid' });
+        }
+
+        // H5: Ensure user still exists and is active
+        const user = await User.findById(decoded.userId).select('role status');
+        if (!user) {
+            return res.status(401).json({ error: 'User not found' });
+        }
+        if (user.status && user.status !== 'active') {
+            return res.status(403).json({ error: 'Account is not active' });
         }
 
         // Update session last active time

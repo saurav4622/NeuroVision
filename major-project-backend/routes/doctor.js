@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const sessionAuth = require('../middleware/sessionAuth');
+const requireRole = require('../middleware/requireRole');
 const {
     getDoctorDashboard,
     getPatientDetails,
@@ -14,35 +15,34 @@ const {
     getPatientAppointments
 } = require('../controllers/doctorController');
 
-// Define authentication middleware for all routes
-const authenticate = sessionAuth;
+const doctorOnly = [sessionAuth, requireRole('doctor')];
 
 // Doctor dashboard stats
-router.get('/dashboard', authenticate, getDoctorDashboard);
+router.get('/dashboard', ...doctorOnly, getDoctorDashboard);
 
 // Get single patient details and update
-router.get('/patient/:patientId', authenticate, getPatientDetails);
-router.post('/patient/:patientId/update', authenticate, updatePatientDetails);
+router.get('/patient/:patientId', ...doctorOnly, getPatientDetails);
+router.post('/patient/:patientId/update', ...doctorOnly, updatePatientDetails);
 
 // Get all patients assigned to the doctor
-router.get('/patients', authenticate, getAssignedPatients);
+router.get('/patients', ...doctorOnly, getAssignedPatients);
 
 // Get patients categorized by classification
-router.get('/patients/by-category', authenticate, getPatientsByCategory);
+router.get('/patients/by-category', ...doctorOnly, getPatientsByCategory);
 
 // Get all reports for a specific patient
-router.get('/patients/:patientId/reports', authenticate, getPatientReports);
+router.get('/patients/:patientId/reports', ...doctorOnly, getPatientReports);
 
 // Update a report
-router.put('/reports/:reportId', authenticate, updatePatientReport);
+router.put('/reports/:reportId', ...doctorOnly, updatePatientReport);
 
 // Get all appointments for the logged-in doctor (optionally filter by date)
-router.get('/appointments', authenticate, getAppointments);
+router.get('/appointments', ...doctorOnly, getAppointments);
 
 // Get all appointments for the logged-in patient
-router.get('/appointments/patient', authenticate, getPatientAppointments);
+router.get('/appointments/patient', sessionAuth, requireRole('patient', 'doctor'), getPatientAppointments);
 
 // Update appointment status (approve/deny/complete)
-router.put('/appointments/:appointmentId/status', authenticate, updateAppointmentStatus);
+router.put('/appointments/:appointmentId/status', ...doctorOnly, updateAppointmentStatus);
 
 module.exports = router;

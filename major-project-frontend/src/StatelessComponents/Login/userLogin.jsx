@@ -1,10 +1,11 @@
 import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
+import { GoogleLogin } from "@react-oauth/google";
 import Ballpit from "../../StatefullComponents/BallPitBg/BallPit.jsx";
 import Button from "../../StatefullComponents/ButtonLogin/LoginButton.jsx";
 import { API_BASE_URL } from "../../utils/apiConfig";
+import { apiClient } from "../../utils/apiUtils";
 import { useAuth } from "../../utils/authHelpers";
 import { encryptPayload } from "../../utils/crypto";
 import "./login.css";
@@ -47,21 +48,16 @@ const UserLogin = () => {
 
   const handleGoogleLogin = async (credentialResponse) => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/auth/google`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ credential: credentialResponse.credential, role, intent: 'login' })
+      const { data } = await apiClient.post('/api/auth/google', {
+        credential: credentialResponse.credential,
+        role
       });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) { setError(data.error || data.message || 'Google login failed'); return; }
-      if (data.user) localStorage.setItem('user', JSON.stringify(data.user));
-      auth.setAuthData(null, data.user);
+      auth.setAuthData(data.token, data.user);
       if (data.user?.role === 'admin') navigate('/admin');
       else if (data.user?.role === 'doctor') navigate('/doctor');
       else navigate('/dashboard');
     } catch (err) {
-      setError('Google login failed. Please try again.');
+      setError(err.response?.data?.error || err.response?.data?.message || 'Google login failed. Please try again.');
     }
   };
 
@@ -277,18 +273,42 @@ const UserLogin = () => {
         </form>
 
         {/* Google Login */}
-        {GOOGLE_CLIENT_ID && (
-          <div style={{ marginTop: 16, display: 'flex', justifyContent: 'center' }}>
-            <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
-              <GoogleLogin
-                onSuccess={handleGoogleLogin}
-                onError={() => setError('Google login failed')}
-                shape="rectangular"
-                width="100%"
-              />
-            </GoogleOAuthProvider>
-          </div>
-        )}
+        <div style={{ display: 'flex', alignItems: 'center', margin: '16px 0 12px', gap: 10 }}>
+          <div style={{ flex: 1, height: 1, background: 'rgba(255,255,255,0.2)' }} />
+          <span style={{ fontSize: 12, color: '#94a3b8', fontWeight: 600 }}>— OR —</span>
+          <div style={{ flex: 1, height: 1, background: 'rgba(255,255,255,0.2)' }} />
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'center' }}>
+          {GOOGLE_CLIENT_ID ? (
+            <GoogleLogin
+              onSuccess={handleGoogleLogin}
+              onError={() => setError('Google login failed')}
+              theme="filled_black"
+              shape="pill"
+              text="continue_with"
+              width="100%"
+            />
+          ) : (
+            <button
+              type="button"
+              disabled
+              title="Set VITE_GOOGLE_CLIENT_ID in major-project-frontend/.env to enable Google Sign-In"
+              style={{
+                width: '100%',
+                padding: '10px 16px',
+                borderRadius: 9999,
+                border: '1px solid #475569',
+                background: '#1e293b',
+                color: '#94a3b8',
+                fontSize: 14,
+                fontWeight: 500,
+                cursor: 'not-allowed',
+              }}
+            >
+              Continue with Google (set VITE_GOOGLE_CLIENT_ID)
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

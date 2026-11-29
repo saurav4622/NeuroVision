@@ -3,16 +3,25 @@ const { config } = require('../config');
 const User = require('../models/User');
 const Session = require('../models/Session');
 
+const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
 const adminAuth = async (req, res, next) => {
     try {
-        // Get token from Authorization header or httpOnly cookie only — no query-string
-        let token = req.cookies?.token
-            ?? (req.headers.authorization?.startsWith('Bearer ')
-                ? req.headers.authorization.slice(7)
-                : req.headers.authorization || null);
+        // Get token from Authorization header first, or fall back to httpOnly cookie — no query-string
+        const bearerToken = req.headers.authorization?.startsWith('Bearer ')
+            ? req.headers.authorization.slice(7).trim()
+            : null;
+        const token = bearerToken || req.cookies?.token;
 
-        if (typeof token !== 'string' || !token) {
+        if (!token || typeof token !== 'string') {
             return res.status(401).json({ error: 'Authentication required' });
+        }
+
+        // H4: CSRF check for cookie-authenticated state-changing requests
+        if (!bearerToken && STATE_CHANGING_METHODS.has(req.method)) {
+            if (req.headers['x-requested-with'] !== 'XMLHttpRequest') {
+                return res.status(403).json({ error: 'Forbidden: CSRF check failed' });
+            }
         }
 
         // Verify JWT (HS256 only)
@@ -37,6 +46,9 @@ const adminAuth = async (req, res, next) => {
         }
         if (user.role !== 'admin') {
             return res.status(403).json({ error: 'Access denied' });
+        }
+        if (user.status && user.status !== 'active') {
+            return res.status(403).json({ error: 'Account is not active' });
         }
 
         session.lastActive = new Date();

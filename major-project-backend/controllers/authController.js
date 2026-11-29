@@ -16,8 +16,8 @@ function generatePatientSerial() {
 
 const emailService = require('../utils/emailService');
 
-// Shared session issuer used by login, verifyEmail, devLogin, googleAuth
-const issueSession = async (req, res, user, message) => {
+// Shared session issuer used by login, verifyEmail, devLogin, googleAuth, dev signup
+const issueSession = async (req, res, user, message, statusCode = 200, extra = {}) => {
     try {
         user.lastActive = new Date();
         await user.save();
@@ -38,15 +38,16 @@ const issueSession = async (req, res, user, message) => {
         res.cookie('token', token, {
             httpOnly: true,
             secure: process.env.NODE_ENV === 'production',
-            sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'strict',
+            sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
             maxAge: 24 * 60 * 60 * 1000
         });
 
-        return res.json({
+        return res.status(statusCode).json({
             message,
             user: user.toObject(),
             sessionId: session._id,
-            token
+            token,
+            ...extra
         });
     } catch (err) {
         console.error('issueSession error:', err);
@@ -94,6 +95,42 @@ exports.signup = async (req, res) => {
         }
 
         const hashedPassword = await bcrypt.hash(password, 10);
+        const emailConfigured = Boolean(process.env.BREVO_API_KEY && process.env.EMAIL_USER);
+
+        // In local dev without email credentials, auto-verify and issue a real session
+        if (process.env.NODE_ENV === 'development' && !emailConfigured) {
+            await PendingUser.deleteOne({ email });
+            let newUser;
+            for (let attempt = 0; attempt < 3; attempt++) {
+                try {
+                    newUser = new User({
+                        name,
+                        email,
+                        password: hashedPassword,
+                        role,
+                        isEmailVerified: true,
+                        ...(patientInfoToSave && { patientInfo: patientInfoToSave })
+                    });
+                    await newUser.save();
+                    break;
+                } catch (saveErr) {
+                    if (saveErr.code === 11000 && saveErr.keyPattern?.['patientInfo.serial'] && attempt < 2) {
+                        patientInfoToSave = { ...patientInfoToSave, serial: generatePatientSerial() };
+                        continue;
+                    }
+                    throw saveErr;
+                }
+            }
+            return issueSession(
+                req,
+                res,
+                newUser,
+                'Account created and verified (development mode).',
+                201,
+                { success: true, autoVerified: true }
+            );
+        }
+
         const otp = emailService.generateOTP();
 
         await PendingUser.findOneAndReplace(
@@ -117,8 +154,7 @@ exports.signup = async (req, res) => {
             await PendingUser.deleteOne({ email });
             return res.status(500).json({
                 success: false,
-                error: "Email service is not configured properly. User registration requires email verification.",
-                details: emailError.message
+                error: "Email service is not configured properly. User registration requires email verification."
             });
         }
 
@@ -198,7 +234,7 @@ exports.verifyEmail = async (req, res) => {
         res.cookie('token', token, {
             httpOnly: true,
             secure: process.env.NODE_ENV === 'production',
-            sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'strict',
+            sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
             maxAge: 24 * 60 * 60 * 1000
         });
         res.status(200).json({
@@ -272,6 +308,10 @@ exports.login = async (req, res) => {
         if (!validPassword) {
             return res.status(401).json({ error: "Invalid email or password" });
         }
+
+        if (foundUser.status && foundUser.status !== 'active') {
+            return res.status(403).json({ error: 'Account is not active. Please contact support.' });
+        }
         
         if (!foundUser.isEmailVerified) {
             const otp = emailService.generateOTP();
@@ -313,7 +353,7 @@ exports.login = async (req, res) => {
         res.cookie('token', token, {
             httpOnly: true,
             secure: process.env.NODE_ENV === 'production',
-            sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'strict',
+            sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
             maxAge: 24 * 60 * 60 * 1000
         });
         
@@ -430,24 +470,20 @@ exports.googleAuth = async (req, res) => {
         let user = await User.findOne({ googleId }) || await User.findOne({ email: normalizedEmail });
 
         if (user) {
-            // Link googleId/picture if not already set
+            if (user.status && user.status !== 'active') {
+                return res.status(403).json({ error: 'Account is not active. Please contact support.' });
+            }
+            // Link googleId/picture and mark email verified if not already set
             if (!user.googleId) user.googleId = googleId;
+            if (!user.isEmailVerified) user.isEmailVerified = true;
             if (picture && !user.picture) user.picture = picture;
             await user.save();
             return issueSession(req, res, user, 'Login successful');
         }
 
-        // No user found — only allowed for signup intent
-        if (intent !== 'signup') {
-            return res.status(404).json({ error: 'No account found for this Google account. Please sign up first.' });
-        }
-
+        // Auto-create new Google user (accepting 'patient' or 'doctor', defaulting to 'patient')
         const newRole = ['patient', 'doctor'].includes(role) ? role : 'patient';
         const patientInfo = req.body.patientInfo || {};
-
-        if (newRole === 'patient' && !patientInfo.dateOfBirth) {
-            return res.status(400).json({ error: 'Date of birth is required for patient registration' });
-        }
 
         // Delete any pending registration for this email
         await PendingUser.deleteOne({ email: normalizedEmail });

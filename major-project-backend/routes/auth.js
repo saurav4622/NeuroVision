@@ -1,7 +1,7 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const router = express.Router();
-const { loginLimiter } = require('../middleware/rateLimit');
+const { loginLimiter, authLimiter } = require('../middleware/rateLimit');
 const { check, validationResult } = require('express-validator');
 const crypto = require('crypto');
 const { 
@@ -59,17 +59,17 @@ const verifyEmailLimiter = rateLimit({
     message: { error: 'Too many verification attempts from this IP, please try again after an hour' }
 });
 
-router.post('/signup', signupLimiter, decryptMiddleware, signup);
-router.post('/login', loginLimiter, decryptMiddleware, login);
+router.post('/signup', authLimiter, signupLimiter, decryptMiddleware, signup);
+router.post('/login', authLimiter, loginLimiter, decryptMiddleware, login);
 router.post('/logout', logout);
 router.get('/validate-session', validateSession);
-router.post('/verify-email', verifyEmailLimiter, verifyEmail);
-router.post('/resend-otp', resendOTP);
+router.post('/verify-email', authLimiter, verifyEmailLimiter, verifyEmail);
+router.post('/resend-otp', authLimiter, resendOTP);
 
 console.log('NODE_ENV:', JSON.stringify(process.env.NODE_ENV));
 if (process.env.NODE_ENV === 'development' && process.env.ENABLE_DEV_BYPASS === 'true') {
     router.post('/dev-login', devLogin);
 }
-router.post('/google', loginLimiter, googleAuth);
+router.post('/google', authLimiter, loginLimiter, googleAuth);
 
 module.exports = router;

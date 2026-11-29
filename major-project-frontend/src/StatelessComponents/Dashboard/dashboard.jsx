@@ -1,10 +1,9 @@
-import axios from "axios";
 import { UserCircle2 } from "lucide-react";
 import { useEffect, useRef, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import Button from "../../StatefullComponents/DashboardButton/Button";
 import DateCalendarValue from "../../StatefullComponents/DateCalender/dateCalender";
-import { API_BASE_URL } from "../../utils/apiConfig";
+import { apiClient } from "../../utils/apiUtils";
 import "./dashboard.css";
 
 const Dashboard = () => {
@@ -30,7 +29,6 @@ const Dashboard = () => {
 
   useEffect(() => {
     const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
-    const token = localStorage.getItem('token');
 
     // ProtectedRoute handles auth and role guards — read user from localStorage only
     setUser(storedUser);
@@ -39,10 +37,7 @@ const Dashboard = () => {
       try {
         setAppointmentsLoading(true);
         setAppointmentsError("");
-        const response = await axios.get(`${API_BASE_URL}/api/doctor/appointments/patient`, {
-          withCredentials: true,
-          headers: token ? { Authorization: `Bearer ${token}` } : {}
-        });
+        const response = await apiClient.get('/api/doctor/appointments/patient');
         setAppointments(response.data?.appointments || []);
       } catch (err) {
         setAppointmentsError("Unable to fetch your appointments.");
@@ -128,8 +123,7 @@ const Dashboard = () => {
     formData.append('file', imageFile);
 
     try {
-      const predictionResponse = await axios.post(`${API_BASE_URL}/api/predict`, formData, {
-        withCredentials: true,
+      const predictionResponse = await apiClient.post('/api/predict', formData, {
         timeout: 30000,
       });
       if (predictionResponse.data && predictionResponse.data.prediction) {
