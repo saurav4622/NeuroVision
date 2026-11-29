@@ -5,6 +5,10 @@ const Appointment = require('../models/Appointment');
 const Report = require('../models/Report');
 const bcrypt = require('bcryptjs');
 const Session = require('../models/Session');
+const { validatePasswordStrength } = require('../middleware/validation');
+
+const ALLOWED_SORT_FIELDS = ['createdAt', 'name', 'email'];
+const getSafeSort = (raw) => (ALLOWED_SORT_FIELDS.includes(raw) ? raw : 'createdAt');
 
 // Initialize system configuration once MongoDB is connected
 function initializeSystemConfig() {
@@ -29,7 +33,7 @@ initializeSystemConfig();
 // Get all doctors (optionally sorted)
 exports.getDoctors = async (req, res) => {
     try {
-        const sort = req.query.sort || 'createdAt';
+        const sort = getSafeSort(req.query.sort);
         const doctors = await User.find({ role: 'doctor' })
             .select('-password -resetToken -resetTokenExpiry -emailVerificationOTP -otpExpiry -googleId')
             .sort({ [sort]: 1 });
@@ -43,7 +47,7 @@ exports.getDoctors = async (req, res) => {
 // Get all patients (optionally sorted)
 exports.getPatients = async (req, res) => {
     try {
-        const sort = req.query.sort || 'createdAt';
+        const sort = getSafeSort(req.query.sort);
         const patients = await User.find({ role: 'patient' })
             .select('-password -resetToken -resetTokenExpiry -emailVerificationOTP -otpExpiry -googleId')
             .sort({ [sort]: 1 })
@@ -236,7 +240,7 @@ exports.getClassificationState = async (req, res) => {
 // Get all admins
 exports.getAdmins = async (req, res) => {
     try {
-        const sort = req.query.sort || 'createdAt';
+        const sort = getSafeSort(req.query.sort);
         const admins = await User.find({ role: 'admin' })
             .select('-password -resetToken -resetTokenExpiry -emailVerificationOTP -otpExpiry -googleId')
             .sort({ [sort]: 1 });
@@ -255,6 +259,11 @@ exports.changePassword = async (req, res) => {
     
     if (!oldPassword || !newPassword) {
       return res.status(400).json({ error: 'Old and new passwords are required' });
+    }
+
+    const pwCheck = validatePasswordStrength(newPassword);
+    if (!pwCheck.valid) {
+      return res.status(400).json({ error: pwCheck.error });
     }
     
     // verify current password

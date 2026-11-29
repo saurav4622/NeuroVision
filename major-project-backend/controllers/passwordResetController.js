@@ -3,6 +3,7 @@ const Session = require('../models/Session');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const emailService = require('../utils/emailService');
+const { validatePasswordStrength } = require('../middleware/validation');
 
 const generateResetToken = () => {
     return crypto.randomBytes(32).toString('hex');
@@ -11,7 +12,6 @@ const generateResetToken = () => {
 const sha256 = (v) => crypto.createHash('sha256').update(v).digest('hex');
 const buildResetLink = (token) =>
     `${(process.env.FRONTEND_URL || '').replace(/\/+$/, '')}/reset-password?token=${token}`;
-const PASSWORD_RE = /(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/;
 
 exports.verifyUser = async (req, res) => {
     try {
@@ -100,8 +100,9 @@ exports.resetPassword = async (req, res) => {
         if (typeof token !== 'string' || !token) {
             return res.status(400).json({ error: 'Invalid or expired reset token' });
         }
-        if (typeof newPassword !== 'string' || newPassword.length < 8 || !PASSWORD_RE.test(newPassword)) {
-            return res.status(400).json({ error: 'Password must be 8+ characters with uppercase, lowercase and a number' });
+        const pwCheck = validatePasswordStrength(newPassword);
+        if (!pwCheck.valid) {
+            return res.status(400).json({ error: pwCheck.error });
         }
 
         const user = await User.findOne({

@@ -7,6 +7,7 @@ const User = require('../models/User');
 const PendingUser = require('../models/PendingUser');
 const Session = require('../models/Session');
 const { config } = require('../config');
+const { validatePasswordStrength } = require('../middleware/validation');
 
 function generatePatientSerial() {
     const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -75,6 +76,11 @@ exports.signup = async (req, res) => {
 
         if (!email || !password || !name) {
             return res.status(400).json({ success: false, error: "Please provide all required fields" });
+        }
+
+        const pwCheck = validatePasswordStrength(password);
+        if (!pwCheck.valid) {
+            return res.status(400).json({ success: false, error: pwCheck.error });
         }
 
         let patientInfoToSave = patientInfo;
@@ -441,7 +447,17 @@ exports.devLogin = async (req, res) => {
     let user = await User.findOne({ email });
     if (!user) {
         const hashedPw = await bcrypt.hash(crypto.randomBytes(16).toString('hex'), 10);
-        user = new User({ name: `Dev ${role.charAt(0).toUpperCase() + role.slice(1)}`, email, password: hashedPw, role, isEmailVerified: true });
+        user = new User({
+            name: `Dev ${role.charAt(0).toUpperCase() + role.slice(1)}`,
+            email,
+            password: hashedPw,
+            role,
+            isEmailVerified: true,
+            ...(role === 'doctor' && { doctorInfo: { isVerified: true } })
+        });
+        await user.save();
+    } else if (role === 'doctor' && !user.doctorInfo?.isVerified) {
+        user.doctorInfo = { ...(user.doctorInfo || {}), isVerified: true };
         await user.save();
     }
     return issueSession(req, res, user, `Dev login as ${role}`);

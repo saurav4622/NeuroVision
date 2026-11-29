@@ -1,5 +1,6 @@
 // Script to create an admin user in the database
 require('dotenv').config();
+const crypto = require('crypto');
 const mongoose = require('mongoose');
 const readline = require('readline');
 const bcrypt = require('bcryptjs');
@@ -19,8 +20,6 @@ async function prompt(question) {
 async function main() {
   await mongoose.connect(config.MONGODB_URI, { useNewUrlParser: true, useUnifiedTopology: true });
   console.log('Connected to MongoDB');
-  console.log('MONGODB_URI:', config.MONGODB_URI);
-  console.log('process.env.MONGODB_URI:', process.env.MONGODB_URI);
 
   const secret = process.env.ADMIN_CREATION_SECRET;
   if (!secret) {
@@ -38,9 +37,9 @@ async function main() {
 
   const name = await prompt('Admin Name: ');
   const email = await prompt('Admin Email: ');
-  
-  // Generate temporary password
-  const tempPassword = Math.random().toString(36).slice(-8) + Math.random().toString(36).slice(-8);
+
+  // Generate cryptographically random temporary password
+  const tempPassword = crypto.randomBytes(12).toString('base64url');
   const hashedPassword = await bcrypt.hash(tempPassword, 10);
 
   const existing = await User.findOne({ email, role: 'admin' });
@@ -98,8 +97,7 @@ async function main() {
     }
   } catch (error) {
     console.error('Error sending email:', error.message);
-    console.log('Admin account created but email verification failed.');
-    console.log('Temporary password:', tempPassword);
+    console.log('Admin account created, but email delivery failed. Please check email configuration and reset the password.');
   }
   rl.close();
   mongoose.disconnect();

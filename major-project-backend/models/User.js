@@ -20,7 +20,7 @@ const userSchema = new mongoose.Schema({
 
     // Fields specific to doctors for simplified registration.
     doctorInfo: {
-        isVerified: { type: Boolean, default: true } // Doctors are auto-verified by default.
+        isVerified: { type: Boolean, default: false } // Requires admin verification by default.
     },
 
     // Fields specific to patients.

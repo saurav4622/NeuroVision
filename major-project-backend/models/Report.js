@@ -14,17 +14,19 @@ const reportSchema = new mongoose.Schema({
     classification: {
         type: String,
         required: true,
-        enum: ['AD', 'CN', 'EMCI', 'LMCI']  // Alzheimer's Disease, Control Normal, Early Mild Cognitive Impairment, Late Mild Cognitive Impairment
+        enum: ['AD', 'CN', 'MCI', 'EMCI', 'LMCI']  // Alzheimer's Disease, Control Normal, Mild Cognitive Impairment, Early/Late MCI
     },
     classificationDetails: {
         AD: { type: Number, default: 0 },    // Probability scores for each class
         CN: { type: Number, default: 0 },
+        MCI: { type: Number, default: 0 },
         EMCI: { type: Number, default: 0 },
-        LMCI: { type: Number, default: 0 }
+        LMCI: { type: Number, default: 0 },
+        confidence: { type: Number }
     },
     image: {
         type: String,  // Base64 encoded image data (first 100 chars only for reference)
-        required: true
+        required: false
     },
     notes: {
         type: String,
