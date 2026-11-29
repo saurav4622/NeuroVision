@@ -1,7 +1,7 @@
+require('dotenv').config();
 const path = require('path');
 const mongoose = require('mongoose');
 const { config } = require('./config');
-require('dotenv').config();
 const { setServers } = require('node:dns/promises');
 setServers(['1.1.1.1', '8.8.8.8']);
 

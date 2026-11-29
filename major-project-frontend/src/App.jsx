@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Route, BrowserRouter as Router, Routes } from "react-router-dom";
 import "./App.css";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -11,6 +12,14 @@ import UserLogin from "./StatelessComponents/Login/userLogin";
 import Logout from "./StatelessComponents/Logout/Logout";
 import UserSignUp from "./StatelessComponents/User/userSignUp";
 import VerifyOtp from "./StatelessComponents/User/verifyOtp";
+
+// DevPanel: lazy-loaded only in Vite dev mode.
+// import.meta.env.DEV is replaced with `false` at build time, so Rollup
+// sees `false && lazy(...)` and eliminates the entire branch + the
+// ./dev/DevPanel module from the production bundle.
+const DevPanel = import.meta.env.DEV
+  ? lazy(() => import('./dev/DevPanel'))
+  : null;
 
 function App() {
   return (    <>        <Router>
@@ -30,6 +39,14 @@ function App() {
           <Route path="/doctor" element={<ProtectedRoute element={<DoctorDashboard />} allowedRoles={['doctor']} />} />
           <Route path="/doctor/patient/:patientId" element={<ProtectedRoute element={<PatientDetails />} allowedRoles={['doctor']} />} />
         </Routes>
+
+        {/* DevPanel: Vite replaces import.meta.env.DEV → false in prod builds;
+            Rollup tree-shakes the lazy() branch and ./dev/DevPanel from the bundle */}
+        {import.meta.env.DEV && DevPanel && (
+          <Suspense fallback={null}>
+            <DevPanel />
+          </Suspense>
+        )}
       </Router>
     </>
   );

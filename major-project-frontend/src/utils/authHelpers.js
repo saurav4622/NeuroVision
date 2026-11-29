@@ -10,6 +10,8 @@ export const useAuth = () => {
     if (token) localStorage.setItem('token', token);
     else localStorage.removeItem('token');
     if (user) localStorage.setItem('user', JSON.stringify(user));
+    else localStorage.removeItem('user');
+    window.dispatchEvent(new Event('auth-changed'));
   };
   
   const setRememberMe = (email, role) => {
@@ -30,6 +32,7 @@ export const useAuth = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     // Don't clear remember me data during logout
+    window.dispatchEvent(new Event('auth-changed'));
   };
 
   const redirectBasedOnRole = (role) => {
@@ -65,8 +68,7 @@ export const useAuth = () => {
   };
 
   const logout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    clearAuthData();
   };
 
   return {

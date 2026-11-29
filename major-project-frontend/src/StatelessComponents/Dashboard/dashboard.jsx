@@ -28,66 +28,12 @@ const Dashboard = () => {
     if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
   }, [imagePreviewUrl]);
 
-  // Function to test connection to backend server
-  const testBackendConnection = async () => {
-    try {
-      const response = await axios.get(`${API_BASE_URL}/`);
-      console.log('Backend server connection test:', response.data);
-      return true;
-    } catch (error) {
-      console.error('Backend connection test failed:', error.message);
-      return false;
-    }
-  };
-  
   useEffect(() => {
     const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
     const token = localStorage.getItem('token');
 
-    if (token === 'dev-bypass-token') {
-      setUser(storedUser);
-      return;
-    }
-
-    if (!storedUser?.role && !token) {
-      navigate('/login');
-      return;
-    }
-
-    if (storedUser.role === 'admin') {
-      navigate('/admin');
-      return;
-    }
-    if (storedUser.role === 'doctor') {
-      navigate('/doctor');
-      return;
-    }
-
-    testBackendConnection().then((isConnected) => {
-      if (!isConnected) {
-        setMessage("Warning: Could not connect to the backend server. Prediction features may not work.");
-        setMessageType("error");
-      }
-    });
-
-    const fetchUserData = async () => {
-      try {
-        const response = await axios.get(`${API_BASE_URL}/api/auth/validate-session`, {
-          withCredentials: true,
-          headers: token ? { Authorization: `Bearer ${token}` } : {}
-        });
-        const fetchedUser = response.data?.user;
-        if (fetchedUser) {
-          setUser(fetchedUser);
-          localStorage.setItem('user', JSON.stringify(fetchedUser));
-        } else {
-          setUser(storedUser);
-        }
-      } catch (error) {
-        console.error('Error fetching user data:', error);
-        navigate('/login');
-      }
-    };
+    // ProtectedRoute handles auth and role guards — read user from localStorage only
+    setUser(storedUser);
 
     const fetchAppointments = async () => {
       try {
@@ -106,9 +52,8 @@ const Dashboard = () => {
       }
     };
 
-    fetchUserData();
     fetchAppointments();
-  }, [navigate]);
+  }, []);
 
   useEffect(() => {
     if (!appointments || appointments.length === 0) {

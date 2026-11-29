@@ -18,35 +18,42 @@ const emailService = require('../utils/emailService');
 
 // Shared session issuer used by login, verifyEmail, devLogin, googleAuth
 const issueSession = async (req, res, user, message) => {
-    user.lastActive = new Date();
-    await user.save();
+    try {
+        user.lastActive = new Date();
+        await user.save();
 
-    const token = jwt.sign(
-        { userId: user._id, role: user.role },
-        config.JWT_SECRET,
-        { expiresIn: '24h' }
-    );
+        const token = jwt.sign(
+            { userId: user._id, role: user.role, jwtid: crypto.randomUUID() },
+            config.JWT_SECRET,
+            { expiresIn: '24h' }
+        );
 
-    const session = new Session({
-        userId: user._id,
-        token,
-        deviceInfo: req.headers['user-agent']
-    });
-    await session.save();
+        const session = new Session({
+            userId: user._id,
+            token,
+            deviceInfo: req.headers['user-agent']
+        });
+        await session.save();
 
-    res.cookie('token', token, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'strict',
-        maxAge: 24 * 60 * 60 * 1000
-    });
+        res.cookie('token', token, {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'strict',
+            maxAge: 24 * 60 * 60 * 1000
+        });
 
-    return res.json({
-        message,
-        user: user.toObject(),
-        sessionId: session._id,
-        token
-    });
+        return res.json({
+            message,
+            user: user.toObject(),
+            sessionId: session._id,
+            token
+        });
+    } catch (err) {
+        console.error('issueSession error:', err);
+        if (!res.headersSent) {
+            return res.status(500).json({ error: 'Internal server error during login' });
+        }
+    }
 };
 
 function maskEmail(email) {

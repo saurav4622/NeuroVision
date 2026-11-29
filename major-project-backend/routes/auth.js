@@ -66,7 +66,8 @@ router.get('/validate-session', validateSession);
 router.post('/verify-email', verifyEmailLimiter, verifyEmail);
 router.post('/resend-otp', resendOTP);
 
-if (process.env.NODE_ENV === 'development') {
+console.log('NODE_ENV:', JSON.stringify(process.env.NODE_ENV));
+if (process.env.NODE_ENV === 'development' && process.env.ENABLE_DEV_BYPASS === 'true') {
     router.post('/dev-login', devLogin);
 }
 router.post('/google', loginLimiter, googleAuth);

@@ -1,7 +1,6 @@
-import axios from 'axios';
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { API_BASE_URL } from '../../utils/apiConfig';
+import { apiClient } from '../../utils/apiUtils';
 import './PatientDetails.css';
 
 const PatientDetails = () => {
@@ -15,10 +14,7 @@ const PatientDetails = () => {
   useEffect(() => {
     const fetchPatientDetails = async () => {
       try {
-        const token = localStorage.getItem('token');
-        const response = await axios.get(`${API_BASE_URL}/api/doctor/patient/${patientId}`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const response = await apiClient.get(`/api/doctor/patient/${patientId}`);
         const data = response.data;
         setPatient(data);
         if (data?.latestReport) {
@@ -37,12 +33,7 @@ const PatientDetails = () => {
 
   const handleSave = async () => {
     try {
-      const token = localStorage.getItem('token');
-      await axios.post(
-        `${API_BASE_URL}/api/doctor/patient/${patientId}/update`,
-        { medications, review },
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
+      await apiClient.post(`/api/doctor/patient/${patientId}/update`, { medications, review });
       alert('Medications and review saved successfully.');
     } catch (err) {
       alert('Failed to save medications and review.');

@@ -1,9 +1,8 @@
-import axios from 'axios';
 import { CalendarCheck2, FileUp, UserCircle2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import DateCalendarValue from "../../StatefullComponents/DateCalender/dateCalender";
-import { API_BASE_URL } from '../../utils/apiConfig';
+import { apiClient } from '../../utils/apiUtils';
 import "./DoctorDashboard.css";
 
 const DoctorDashboard = () => {
@@ -33,29 +32,9 @@ const DoctorDashboard = () => {
   };
 
   useEffect(() => {
-    // Check for authentication
-    const token = localStorage.getItem('token');
+    // ProtectedRoute handles auth and role guards.
+    // Read doctor info directly from localStorage (already validated by ProtectedRoute).
     const user = JSON.parse(localStorage.getItem('user') || '{}');
-
-    if (!token || !user) {
-      navigate('/login');
-      return;
-    }
-
-    // Verify doctor role
-    if (user.role !== 'doctor') {
-      switch (user.role) {
-        case 'admin':
-          navigate('/admin');
-          break;
-        case 'patient':
-          navigate('/dashboard');
-          break;
-        default:
-          navigate('/login');
-      }
-      return;
-    }
 
     // Set doctor's name from stored user data
     setDoctorData({
@@ -70,11 +49,7 @@ const DoctorDashboard = () => {
         setLoading(true);
         
         // Get API URL from environment
-        const response = await axios.get(`${API_BASE_URL}/api/doctor/dashboard`, {
-          headers: {
-            'Authorization': `Bearer ${token}`
-          }
-        });
+        const response = await apiClient.get('/api/doctor/dashboard');
 
         if (response.data && response.data.success) {
           // Only set stats if data exists
@@ -98,11 +73,8 @@ const DoctorDashboard = () => {
       try {
         setAppointmentsLoading(true);
         setAppointmentsError("");
-        const token = localStorage.getItem('token');
         // Fetch all future appointments
-        const response = await axios.get(`${API_BASE_URL}/api/doctor/appointments`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
+        const response = await apiClient.get('/api/doctor/appointments');
         setAppointments(response.data?.appointments || []);
       } catch (err) {
         setAppointmentsError("Unable to fetch appointments.");
@@ -114,7 +86,7 @@ const DoctorDashboard = () => {
 
     fetchDoctorData();
     fetchAppointments();
-  }, [navigate]);
+  }, []);
 
   useEffect(() => {
     if (!appointments || appointments.length === 0) {
@@ -160,10 +132,7 @@ const DoctorDashboard = () => {
   // Mark appointment as completed
   const handleCompleteAppointment = async (appointmentId) => {
     try {
-      const token = localStorage.getItem('token');
-      await axios.put(`${API_BASE_URL}/api/doctor/appointments/${appointmentId}/status`, { status: 'completed' }, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
+      await apiClient.put(`/api/doctor/appointments/${appointmentId}/status`, { status: 'completed' });
       setAppointments((prev) => prev.map(appt => appt._id === appointmentId ? { ...appt, status: 'completed' } : appt));
     } catch (err) {
       alert('Failed to mark appointment as completed.');
@@ -173,12 +142,7 @@ const DoctorDashboard = () => {
   // Approve or deny appointment
   const handleAppointmentStatus = async (appointmentId, status) => {
     try {
-      const token = localStorage.getItem('token');
-      await axios.put(
-        `${API_BASE_URL}/api/doctor/appointments/${appointmentId}/status`,
-        { status },
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
+      await apiClient.put(`/api/doctor/appointments/${appointmentId}/status`, { status });
       setAppointments((prev) => prev.map(appt => appt._id === appointmentId ? { ...appt, status } : appt));
     } catch (err) {
       alert('Failed to update appointment status.');

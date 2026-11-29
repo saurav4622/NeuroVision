@@ -1,10 +1,8 @@
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Switch, TextField } from "@mui/material";
-import axios from "axios";
 import { Key, Trash2, UserCircle2, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { API_BASE_URL } from "../../utils/apiConfig";
-import { deleteApi, endpoints, fetchApi, postApi } from '../../utils/apiUtils';
+import { apiClient, deleteApi, endpoints, fetchApi, postApi } from '../../utils/apiUtils';
 import { encryptPayload } from '../../utils/crypto';
 import "./AdminDashboard.css";
 
@@ -31,15 +29,10 @@ const AdminDashboard = () => {
   const [changePwdStatus, setChangePwdStatus] = useState('');
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    const user = JSON.parse(localStorage.getItem('user') || '{}');
-    if (!token || user.role !== 'admin') {
-      navigate('/login');
-      return;
-    }
+    // ProtectedRoute handles auth and role guards.
     fetchUsers();
     fetchClassificationState();
-  }, [navigate]);
+  }, []);
 
   const fetchUsers = async () => {
     try {
@@ -67,11 +60,6 @@ const AdminDashboard = () => {
     }
   };
 
-  const getAuthConfig = () => ({
-    headers: {
-      'Authorization': `Bearer ${localStorage.getItem('token')}`
-    }
-  });
   const handleClassificationToggle = async () => {
     try {
       const response = await postApi(endpoints.admin.dashboard + '/toggle-classification', {
@@ -108,10 +96,11 @@ const AdminDashboard = () => {
     }
     try {
       setAssignStatus("Assigning...");
-      await axios.post(`${API_BASE_URL}/api/admin/assign-doctor`,
-        { doctorId: selectedDoctor, patientId, appointmentDate },
-        getAuthConfig()
-      );
+      await apiClient.post('/api/admin/assign-doctor', {
+        doctorId: selectedDoctor,
+        patientId,
+        appointmentDate
+      });
       setAssignStatus("Doctor assigned successfully!");
       fetchUsers();
     } catch (err) {

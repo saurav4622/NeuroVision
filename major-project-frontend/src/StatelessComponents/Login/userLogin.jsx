@@ -45,26 +45,6 @@ const UserLogin = () => {
     }
   }, [navigate, auth]);
 
-  const handleDevLogin = async (devRole) => {
-    if (!import.meta.env.DEV) return;
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/auth/dev-login`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ role: devRole, accessKey: import.meta.env.VITE_DEV_ACCESS_KEY })
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) { setError(data.error || 'Dev login failed'); return; }
-      auth.setAuthData(null, data.user);
-      if (data.user?.role === 'admin') navigate('/admin');
-      else if (data.user?.role === 'doctor') navigate('/doctor');
-      else navigate('/dashboard');
-    } catch (err) {
-      setError('Dev login failed');
-    }
-  };
-
   const handleGoogleLogin = async (credentialResponse) => {
     try {
       const response = await fetch(`${API_BASE_URL}/api/auth/google`, {
@@ -307,18 +287,6 @@ const UserLogin = () => {
                 width="100%"
               />
             </GoogleOAuthProvider>
-          </div>
-        )}
-
-        {/* Dev quick-login bar — only visible in Vite dev mode */}
-        {import.meta.env.DEV && (
-          <div style={{ marginTop: 12, padding: '8px 12px', background: 'rgba(255,200,0,0.15)', borderRadius: 8, border: '1px dashed #f0a500' }}>
-            <div style={{ fontSize: 11, color: '#a07000', marginBottom: 6, fontWeight: 600 }}>⚡ Dev Quick-Login</div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button onClick={() => handleDevLogin('patient')} style={{ flex: 1, padding: '4px 0', borderRadius: 6, border: '1px solid #ccc', cursor: 'pointer', fontSize: 12 }}>User</button>
-              <button onClick={() => handleDevLogin('doctor')} style={{ flex: 1, padding: '4px 0', borderRadius: 6, border: '1px solid #ccc', cursor: 'pointer', fontSize: 12 }}>Doctor</button>
-              <button onClick={() => handleDevLogin('admin')} style={{ flex: 1, padding: '4px 0', borderRadius: 6, border: '1px solid #ccc', cursor: 'pointer', fontSize: 12 }}>Admin</button>
-            </div>
           </div>
         )}
       </div>

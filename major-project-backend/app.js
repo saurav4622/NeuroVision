@@ -1,20 +1,21 @@
+require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
-const rateLimit = require('express-rate-limit');
 const cookieParser = require('cookie-parser');
 const authRoutes = require('./routes/auth');
 const adminRoutes = require('./routes/admin');
 const predictRoutes = require('./routes/predict');
 const passwordResetRoutes = require('./routes/passwordReset');
 const doctorRoutes = require('./routes/doctor');
+const { authLimiter } = require('./middleware/rateLimit');
 
 const app = express();
-app.set('trust proxy',1);
+app.set('trust proxy', 1);
 
 // Add health check route
 app.get('/health', (req, res) => {
-    res.status(200).json({ status: 'ok' });
+  res.status(200).json({ status: 'ok' });
 });
 
 // We'll populate CSP after we know allowedOrigins, so define a function we can call after
@@ -66,14 +67,14 @@ app.use(cors({
   origin: (origin, callback) => {
     // Allow requests with no Origin header (e.g., Render health checks, mobile apps, Postman)
     if (!origin) {
-      return callback(null, true); 
+      return callback(null, true);
     }
-    
+
     // Check if the origin is in your allowed list
     if (allowedOrigins.includes(origin)) {
       return callback(null, true);
     }
-    
+
     // Log the blocked origin for easy debugging in the future
     console.warn(`Blocked by CORS: Origin ${origin} is not allowed.`);
     return callback(new Error('Not allowed by CORS'));
@@ -92,15 +93,6 @@ if (process.env.NODE_ENV !== 'production') {
   console.log('Loaded FRONTEND_URL:', process.env.FRONTEND_URL);
   console.log('Loaded PORT:', process.env.PORT);
 }
-
-// Rate limiter for /api/auth
-const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 10, // limit each IP to 10 requests per windowMs
-  message: { error: 'Too many authentication attempts. Please try again later.' },
-  standardHeaders: true,
-  legacyHeaders: false,
-});
 
 app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/admin', adminRoutes);

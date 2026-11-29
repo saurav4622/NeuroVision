@@ -4,9 +4,12 @@ const { config } = require('../config');
 
 const sessionAuth = async (req, res, next) => {
     try {
-        const token = req.headers.authorization?.replace('Bearer ', '');
+        const bearerToken = req.headers.authorization?.startsWith('Bearer ')
+            ? req.headers.authorization.slice(7).trim()
+            : null;
+        const token = bearerToken || req.cookies?.token;
 
-        if (!token) {
+        if (!token || typeof token !== 'string') {
             return res.status(401).json({ error: 'Authentication required' });
         }
 
