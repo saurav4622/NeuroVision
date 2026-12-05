@@ -9,6 +9,11 @@ const { validatePasswordStrength } = require('../middleware/validation');
 
 const ALLOWED_SORT_FIELDS = ['createdAt', 'name', 'email'];
 const getSafeSort = (raw) => (ALLOWED_SORT_FIELDS.includes(raw) ? raw : 'createdAt');
+const getPagination = (query) => {
+    const page = Math.max(1, parseInt(query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(query.limit, 10) || 50));
+    return { page, limit, skip: (page - 1) * limit };
+};
 
 // Initialize system configuration once MongoDB is connected
 function initializeSystemConfig() {
@@ -30,13 +35,17 @@ function initializeSystemConfig() {
 }
 initializeSystemConfig();
 
-// Get all doctors (optionally sorted)
+// Get all doctors (optionally sorted & paginated)
 exports.getDoctors = async (req, res) => {
     try {
         const sort = getSafeSort(req.query.sort);
+        const { skip, limit } = getPagination(req.query);
         const doctors = await User.find({ role: 'doctor' })
             .select('-password -resetToken -resetTokenExpiry -emailVerificationOTP -otpExpiry -googleId')
-            .sort({ [sort]: 1 });
+            .sort({ [sort]: 1 })
+            .skip(skip)
+            .limit(limit)
+            .lean();
         res.json(doctors);
     } catch (error) {
         console.error('Error fetching doctors:', error);
@@ -44,13 +53,16 @@ exports.getDoctors = async (req, res) => {
     }
 };
 
-// Get all patients (optionally sorted)
+// Get all patients (optionally sorted & paginated)
 exports.getPatients = async (req, res) => {
     try {
         const sort = getSafeSort(req.query.sort);
+        const { skip, limit } = getPagination(req.query);
         const patients = await User.find({ role: 'patient' })
             .select('-password -resetToken -resetTokenExpiry -emailVerificationOTP -otpExpiry -googleId')
             .sort({ [sort]: 1 })
+            .skip(skip)
+            .limit(limit)
             .lean();
         // For each patient, get latest report and attach classificationType
         const patientIds = patients.map(p => p._id);
@@ -237,13 +249,17 @@ exports.getClassificationState = async (req, res) => {
     }
 };
 
-// Get all admins
+// Get all admins (optionally sorted & paginated)
 exports.getAdmins = async (req, res) => {
     try {
         const sort = getSafeSort(req.query.sort);
+        const { skip, limit } = getPagination(req.query);
         const admins = await User.find({ role: 'admin' })
             .select('-password -resetToken -resetTokenExpiry -emailVerificationOTP -otpExpiry -googleId')
-            .sort({ [sort]: 1 });
+            .sort({ [sort]: 1 })
+            .skip(skip)
+            .limit(limit)
+            .lean();
         res.json(admins);
     } catch (error) {
         console.error('Error fetching admins:', error);

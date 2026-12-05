@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import Ballpit from "../../StatefullComponents/BallPitBg/BallPit.jsx";
 import { API_BASE_URL } from "../../utils/apiConfig";
 import "./login.css";
+
+const Ballpit = lazy(() => import("../../StatefullComponents/BallPitBg/BallPit.jsx"));
 
 const ForgotPassword = () => {
   const navigate = useNavigate();
@@ -168,15 +169,17 @@ const ForgotPassword = () => {
 
   return (
     <div className="login-page">
-      <Ballpit
-        count={150}
-        gravity={0.7}
-        friction={0.8}
-        wallBounce={0.95}
-        followCursor={true}
-        colors={[0x1a2980, 0x26d0ce, 0xffffff]}
-        style={{position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', zIndex: 0}}
-      />
+      <Suspense fallback={null}>
+        <Ballpit
+          count={150}
+          gravity={0.7}
+          friction={0.8}
+          wallBounce={0.95}
+          followCursor={true}
+          colors={[0x1a2980, 0x26d0ce, 0xffffff]}
+          style={{position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', zIndex: 0}}
+        />
+      </Suspense>
       <div className="login-card animated-card">
         <h2 className="animated-text">
           {step === "verify" 

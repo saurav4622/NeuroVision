@@ -3,7 +3,6 @@ import { Key, Trash2, UserCircle2, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiClient, deleteApi, endpoints, fetchApi, postApi } from '../../utils/apiUtils';
-import { encryptPayload } from '../../utils/crypto';
 import "./AdminDashboard.css";
 
 // Disable console logs in production
@@ -121,8 +120,7 @@ const AdminDashboard = () => {
       return;
     }
     try {
-      const encrypted = await encryptPayload({ oldPassword, newPassword });
-      const res = await postApi(endpoints.admin.changePassword, encrypted);
+      const res = await postApi(endpoints.admin.changePassword, { oldPassword, newPassword });
       setChangePwdStatus(res.message || 'Password changed successfully!');
       setPasswordChangeDialog(false);
       setOldPassword('');

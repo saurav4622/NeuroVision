@@ -51,8 +51,10 @@ const adminAuth = async (req, res, next) => {
             return res.status(403).json({ error: 'Account is not active' });
         }
 
-        session.lastActive = new Date();
-        await session.save();
+        // Throttle session lastActive DB writes to at most once every 5 minutes
+        if (!session.lastActive || Date.now() - new Date(session.lastActive).getTime() > 5 * 60 * 1000) {
+            Session.updateOne({ _id: session._id }, { $set: { lastActive: new Date() } }).catch(() => {});
+        }
 
         req.user = user;
         req.session = session;

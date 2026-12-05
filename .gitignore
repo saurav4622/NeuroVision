@@ -1,4 +1,4 @@
-# Dependencies - ROOT LEVEL SHOULD NEVER HAVE node_modules
+# Dependencies
 node_modules/
 **/node_modules/
 npm-debug.log*
@@ -6,156 +6,73 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
-
-# Environment variables
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-.env.production
-
-# Runtime data
-pids
-*.pid
-*.seed
-*.pid.lock
-
-# Coverage directory used by tools like istanbul
-coverage/
-*.lcov
-
-# nyc test coverage
-.nyc_output
-
-# Grunt intermediate storage (https://gruntjs.com/creating-plugins#storing-task-files)
-.grunt
-
-# Bower dependency directory (https://bower.io/)
-bower_components
-
-# node-waf configuration
-.lock-wscript
-
-# Compiled binary addons (https://nodejs.org/api/addons.html)
-build/Release
-
-# Dependency directories
-jspm_packages/
-
-# TypeScript cache
-*.tsbuildinfo
-
-# Optional npm cache directory
 .npm
-
-# Optional eslint cache
-.eslintcache
-
-# Optional stylelint cache
-.stylelintcache
-
-# Microbundle cache
-.rpt2_cache/
-.rts2_cache_cjs/
-.rts2_cache_es/
-.rts2_cache_umd/
-
-# Optional REPL history
-.node_repl_history
-
-# Output of 'npm pack'
-*.tgz
-
-# Yarn Integrity file
-.yarn-integrity
-
-# dotenv environment variable files
-.env.development
-.env.test
-.env.production
-
-# parcel-bundler cache (https://parceljs.org/)
-.cache
-.parcel-cache
-
-# Next.js build output
-.next
-out
-
-# Nuxt.js build / generate output
-.nuxt
-dist
-
-# Gatsby files
-.cache/
-public
-
-# Vite build output
-dist/
-dist-ssr/
-
-# Rollup build output
-build/
-
-# Webpack build output
-build/
-
-# Serverless directories
-.serverless/
-
-# FuseBox cache
-.fusebox/
-
-# DynamoDB Local files
-.dynamodb/
-
-# TernJS port file
-.tern-port
-
-# Stores VSCode versions used for testing VSCode extensions
-.vscode-test
-
-# yarn v2
 .yarn/cache
 .yarn/unplugged
 .yarn/build-state.yml
 .yarn/install-state.gz
+.yarn-integrity
 .pnp.*
+bower_components/
+jspm_packages/
 
-# MacOS
-.DS_Store
-.DS_Store?
-._*
-.Spotlight-V100
-.Trashes
-ehthumbs.db
-Thumbs.db
+# Environment variables (keep .env.example tracked)
+.env
+.env.*
+!.env.example
 
-# Windows
-Thumbs.db
-ehthumbs.db
-Desktop.ini
-$RECYCLE.BIN/
-*.cab
-*.msi
-*.msix
-*.msm
-*.msp
-*.lnk
+# Build & Framework outputs
+dist/
+dist-ssr/
+build/
+out/
+.next/
+.nuxt/
+.vercel/
+.serverless/
+.cache/
+.parcel-cache/
+*.tsbuildinfo
+*.tgz
 
-# Editor directories and files
-.vscode/
-.idea/
-*.swp
-*.swo
-*~
+# Caches & Linters
+.eslintcache
+.stylelintcache
+.rpt2_cache/
+.rts2_cache_cjs/
+.rts2_cache_es/
+.rts2_cache_umd/
+.grunt/
+.fusebox/
+.dynamodb/
+.tern-port
+.lock-wscript
+.node_repl_history
 
-# Logs
-logs
+# Test & Coverage
+coverage/
+*.lcov
+.nyc_output/
+.coverage
+htmlcov/
+.pytest_cache/
+
+# Runtime, Logs & Temp files
+pids/
+*.pid
+*.seed
+*.pid.lock
+logs/
 *.log
+tmp/
+temp/
+*.tmp
+*.temp
+*.bak
+*.backup
+*.orig
 
-# Python
+# Python & ML Model weights
 __pycache__/
 *.py[cod]
 *$py.class
@@ -167,67 +84,109 @@ ENV/
 env.bak/
 venv.bak/
 .venv/
-
-# AI Model files (large files)
 *.pth
 *.h5
 *.pkl
 *.joblib
 *.model
 
-# Database files
+# Local Databases
 *.db
 *.sqlite
 *.sqlite3
 
-# Temporary files
-tmp/
-temp/
-*.tmp
-*.temp
+# Secrets & Certificates
+secrets/
+keys/
+certificates/
+.local/
+local/
 
-# OS generated files
+# IDEs & Editors
+.vscode/
+.vscode-test/
+.idea/
+*.swp
+*.swo
+*~
+*.sublime-project
+*.sublime-workspace
+
+# OS Generated Files
 .DS_Store
 .DS_Store?
 ._*
 .Spotlight-V100
 .Trashes
-ehthumbs.db
 Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.cab
+*.msi
+*.msix
+*.msm
+*.msp
+*.lnk
 
-# Docker
-.dockerignore
+# AI Agent Skill Symlinks & Strix Pentest Artifacts
+.agents/
+.adal/
+.aider-desk/
+.augment/
+.cline/
+.claude/
+.cursor/
+.gemini/
+.github/skills/
+.kiro/
+.roo/
+.trae/
+.windsurf/
+strix_runs/
 
-# Backup files
-*.bak
-*.backup
-*.orig
-
-# IDE files
-*.sublime-project
-*.sublime-workspace
-
-# Test coverage
-coverage/
-.coverage
-htmlcov/
-
-# Pytest
-.pytest_cache/
-
-# JWT secrets and API keys (additional security)
-secrets/
-keys/
-certificates/
-
-# Local development files
-.local
-local/
-
-# Vercel
-.vercel
-
-# Production builds that shouldn't be committed
-build/
-dist/
-out/
+# Local AI Agent Symlinks & Runtime Artifacts
+.autohand/
+.bob/
+.codeartsdoer/
+.codebuddy/
+.codemaker/
+.codestudio/
+.commandcode/
+.continue/
+.cortex/
+.crush/
+.devin/
+.forge/
+.goose/
+.grok/
+.hermes/
+.iflow/
+.inferencesh/
+.jazz/
+.junie/
+.kimchi/
+.kode/
+.lingma/
+.mcpjam/
+.minimax/
+.moxby/
+.mux/
+.neovate/
+.ona/
+.openhands/
+.pochi/
+.posit/
+.qoder/
+.qwen/
+.reasonix/
+.rovodev/
+.tabnine/
+.terramind/
+.tinycloud/
+.vibe/
+.zcode/
+.zencoder/
+data/
+skills-lock.json
+skills/

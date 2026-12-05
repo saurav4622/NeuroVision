@@ -2,8 +2,6 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const router = express.Router();
 const { loginLimiter, authLimiter } = require('../middleware/rateLimit');
-const { check, validationResult } = require('express-validator');
-const crypto = require('crypto');
 const { 
     signup, 
     login, 
@@ -14,32 +12,6 @@ const {
     devLogin,
     googleAuth
 } = require('../controllers/authController');
-
-// Helper for AES-256-CBC encrypted payloads from the frontend
-const decryptPayload = (encryptedData, key, iv) => {
-    if (!encryptedData || !key || !iv) return null;
-    const decipher = crypto.createDecipheriv(
-        'aes-256-cbc',
-        Buffer.from(key, 'hex'),
-        Buffer.from(iv, 'hex')
-    );
-    let decrypted = decipher.update(encryptedData, 'hex', 'utf8');
-    decrypted += decipher.final('utf8');
-    return JSON.parse(decrypted);
-};
-
-const decryptMiddleware = (req, res, next) => {
-    const { encryptedData, key, iv } = req.body || {};
-    if (encryptedData && key && iv) {
-        try {
-            req.body = decryptPayload(encryptedData, key, iv);
-        } catch (err) {
-            console.error('Failed to decrypt auth payload:', err.message);
-            return res.status(400).json({ error: 'Invalid encrypted payload' });
-        }
-    }
-    next();
-};
 
 // Rate limiter for signup route: max 5 requests per hour per IP
 const signupLimiter = rateLimit({
@@ -59,8 +31,8 @@ const verifyEmailLimiter = rateLimit({
     message: { error: 'Too many verification attempts from this IP, please try again after an hour' }
 });
 
-router.post('/signup', authLimiter, signupLimiter, decryptMiddleware, signup);
-router.post('/login', authLimiter, loginLimiter, decryptMiddleware, login);
+router.post('/signup', authLimiter, signupLimiter, signup);
+router.post('/login', authLimiter, loginLimiter, login);
 router.post('/logout', logout);
 router.get('/validate-session', validateSession);
 router.post('/verify-email', authLimiter, verifyEmailLimiter, verifyEmail);

@@ -7,10 +7,6 @@ const emailService = require('../utils/emailService');
 exports.getDoctorDashboard = async (req, res) => {
     try {
         const doctorId = req.user.userId;
-        const doctor = await User.findOne({ _id: doctorId, role: 'doctor' });
-        if (!doctor) {
-            return res.status(403).json({ error: 'Only doctors can access this resource' });
-        }
         const totalPatients = await User.countDocuments({ assignedDoctor: doctorId });
         const todayStart = new Date();
         todayStart.setHours(0, 0, 0, 0);
@@ -43,10 +39,6 @@ exports.getPatientDetails = async (req, res) => {
     try {
         const { patientId } = req.params;
         const doctorId = req.user.userId;
-        const doctor = await User.findOne({ _id: doctorId, role: 'doctor' });
-        if (!doctor) {
-            return res.status(403).json({ error: 'Only doctors can access this resource' });
-        }
         const patient = await User.findOne({
             _id: patientId,
             assignedDoctor: doctorId,
@@ -81,10 +73,6 @@ exports.updatePatientDetails = async (req, res) => {
         const { patientId } = req.params;
         const { medications, review } = req.body;
         const doctorId = req.user.userId;
-        const doctor = await User.findOne({ _id: doctorId, role: 'doctor' });
-        if (!doctor) {
-            return res.status(403).json({ error: 'Only doctors can access this resource' });
-        }
         const patient = await User.findOne({
             _id: patientId,
             assignedDoctor: doctorId,
@@ -111,32 +99,31 @@ exports.updatePatientDetails = async (req, res) => {
 // Get all patients assigned to a specific doctor
 exports.getAssignedPatients = async (req, res) => {
     try {
-        const doctorId = req.user.userId; // From auth middleware
-        
-        // Verify doctor exists and is a doctor
-        const doctor = await User.findOne({ _id: doctorId, role: 'doctor' });
-        if (!doctor) {
-            return res.status(403).json({ error: 'Only doctors can access this resource' });
-        }
-        
-        // Get patients with their latest reports
+        const doctorId = req.user.userId;
+
         const patients = await User.find({ assignedDoctor: doctorId })
             .select('name email role status patientInfo assignedDoctor createdAt')
             .lean();
-            
-        // Get latest report for each patient
-        const patientWithReports = await Promise.all(patients.map(async (patient) => {
-            const latestReport = await Report.findOne({ patient: patient._id })
-                .sort({ createdAt: -1 })
-                .select('-image') // Don't send large image data
-                .lean();
-                
-            return {
-                ...patient,
-                latestReport: latestReport || null
-            };
+
+        const patientIds = patients.map(p => p._id);
+        const latestReports = patientIds.length
+            ? await Report.aggregate([
+                { $match: { patient: { $in: patientIds } } },
+                { $project: { image: 0 } },
+                { $sort: { createdAt: -1 } },
+                { $group: { _id: '$patient', report: { $first: '$$ROOT' } } }
+            ])
+            : [];
+
+        const reportMap = new Map(
+            latestReports.map(item => [item._id.toString(), item.report])
+        );
+
+        const patientWithReports = patients.map(patient => ({
+            ...patient,
+            latestReport: reportMap.get(patient._id.toString()) || null
         }));
-        
+
         res.json(patientWithReports);
     } catch (error) {
         console.error('Error fetching assigned patients:', error);
@@ -148,58 +135,47 @@ exports.getAssignedPatients = async (req, res) => {
 exports.getPatientsByCategory = async (req, res) => {
     try {
         const doctorId = req.user.userId;
-        
-        // Verify doctor exists and is a doctor
-        const doctor = await User.findOne({ _id: doctorId, role: 'doctor' });
-        if (!doctor) {
-            return res.status(403).json({ error: 'Only doctors can access this resource' });
-        }
-        
+
         // Get all patients assigned to this doctor
         const patients = await User.find({ assignedDoctor: doctorId })
             .select('name email role status patientInfo assignedDoctor createdAt')
             .lean();
-            
+
         const patientIds = patients.map(p => p._id);
-        
-        // Get latest reports for all patients
-        const latestReports = await Report.aggregate([
-            {
-                $match: {
-                    patient: { $in: patientIds }
-                }
-            },
-            {
-                $sort: { createdAt: -1 }
-            },
-            {
-                $group: {
-                    _id: '$patient',
-                    report: { $first: '$$ROOT' }
-                }
-            }
-        ]);
-        
-        // Map patient info to each report
+        const patientMap = new Map(patients.map(p => [p._id.toString(), p]));
+
+        // Get latest reports for all patients (projecting out heavy base64 image)
+        const latestReports = patientIds.length
+            ? await Report.aggregate([
+                { $match: { patient: { $in: patientIds } } },
+                { $project: { image: 0 } },
+                { $sort: { createdAt: -1 } },
+                { $group: { _id: '$patient', report: { $first: '$$ROOT' } } }
+            ])
+            : [];
+
+        const reportPatientIds = new Set();
         const reportsByPatient = latestReports.map(item => {
-            const patientInfo = patients.find(p => p._id.toString() === item._id.toString());
+            const key = item._id.toString();
+            reportPatientIds.add(key);
             return {
                 ...item.report,
-                patientInfo
+                patientInfo: patientMap.get(key)
             };
         });
-        
+
         // Group by classification
         const categorizedPatients = {
             'AD': reportsByPatient.filter(r => r.classification === 'AD'),
             'CN': reportsByPatient.filter(r => r.classification === 'CN'),
+            'MCI': reportsByPatient.filter(r => r.classification === 'MCI'),
             'EMCI': reportsByPatient.filter(r => r.classification === 'EMCI'),
             'LMCI': reportsByPatient.filter(r => r.classification === 'LMCI'),
-            'Unclassified': patients.filter(p => 
-                !latestReports.some(r => r._id.toString() === p._id.toString())
-            ).map(p => ({ patientInfo: p }))
+            'Unclassified': patients
+                .filter(p => !reportPatientIds.has(p._id.toString()))
+                .map(p => ({ patientInfo: p }))
         };
-        
+
         res.json(categorizedPatients);
     } catch (error) {
         console.error('Error fetching patients by category:', error);
@@ -212,13 +188,7 @@ exports.getPatientReports = async (req, res) => {
     try {
         const { patientId } = req.params;
         const doctorId = req.user.userId;
-        
-        // Verify doctor exists and is a doctor
-        const doctor = await User.findOne({ _id: doctorId, role: 'doctor' });
-        if (!doctor) {
-            return res.status(403).json({ error: 'Only doctors can access this resource' });
-        }
-        
+
         // Verify this patient is assigned to this doctor
         const patient = await User.findOne({ 
             _id: patientId, 
@@ -253,12 +223,6 @@ exports.updatePatientReport = async (req, res) => {
             followUpDate,
             status
         } = req.body;
-        
-        // Verify doctor exists and is a doctor
-        const doctor = await User.findOne({ _id: doctorId, role: 'doctor' });
-        if (!doctor) {
-            return res.status(403).json({ error: 'Only doctors can access this resource' });
-        }
         
         // Get the report
         const report = await Report.findById(reportId);

@@ -1,13 +1,13 @@
 import { Eye, EyeOff } from "lucide-react";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { GoogleLogin } from "@react-oauth/google";
-import Ballpit from "../../StatefullComponents/BallPitBg/BallPit.jsx";
 import Button from "../../StatefullComponents/ButtonLogin/LoginButton.jsx";
 import { API_BASE_URL } from "../../utils/apiConfig";
+
+const Ballpit = lazy(() => import("../../StatefullComponents/BallPitBg/BallPit.jsx"));
 import { apiClient } from "../../utils/apiUtils";
 import { useAuth } from "../../utils/authHelpers";
-import { encryptPayload } from "../../utils/crypto";
 import "./login.css";
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
@@ -80,33 +80,9 @@ const UserLogin = () => {
     }, 4000);
 
     try {
-      const apiUrl = API_BASE_URL;
-      const encrypted = await encryptPayload({ email, password, role });
-      const response = await fetch(`${apiUrl}/api/auth/login`, {
-        method: 'POST',
-        credentials: 'include', // Automatically receives the httpOnly cookie
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(encrypted)
-      });
-      
+      const response = await apiClient.post('/api/auth/login', { email, password, role });
       clearTimeout(wakeUpTimer);
-      const data = await response.json();
-      
-      if (!response.ok) {
-        if (data.requiresVerification && data.email) {
-          navigate('/verify-otp', { state: { email: data.email } });
-          return;
-        }
-        const backendError = data.error || data.message || 'Login failed. Please check your credentials.';
-        if (response.status === 401 && /invalid password/i.test(backendError)) {
-          const attempts = passwordAttempts + 1;
-          setPasswordAttempts(attempts);
-          setError(attempts >= 3 ? "Too many failed attempts. Please reset your password." : `Invalid password - Attempt ${attempts} of 3`);
-          return;
-        }
-        setError(backendError);
-        return;
-      }
+      const data = response.data;
       
       if (data.user.role !== role) {
         setError(role === 'admin'
@@ -169,15 +145,17 @@ const UserLogin = () => {
     <div className="login-page">
       {isMounted && (
         <div style={{position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', zIndex: 0}}>
-          <Ballpit
-            count={200}
-            gravity={0.7}
-            friction={0.8}
-            wallBounce={0.95}
-            followCursor={true}
-            colors={[0x1a2980, 0x26d0ce, 0xffffff]}
-            style={{position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', zIndex: 0}}
-          />
+          <Suspense fallback={null}>
+            <Ballpit
+              count={200}
+              gravity={0.7}
+              friction={0.8}
+              wallBounce={0.95}
+              followCursor={true}
+              colors={[0x1a2980, 0x26d0ce, 0xffffff]}
+              style={{position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', zIndex: 0}}
+            />
+          </Suspense>
         </div>
       )}
       <div className="login-card animated-card" style={{zIndex: 2, position: 'relative'}}>

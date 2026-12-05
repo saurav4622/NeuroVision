@@ -34,7 +34,8 @@ const userSchema = new mongoose.Schema({
     // Reference to the doctor assigned to the patient.
     assignedDoctor: {
         type: mongoose.Schema.Types.ObjectId,
-        ref: 'User'
+        ref: 'User',
+        index: true
     },
 
     // List of patients assigned to a doctor.

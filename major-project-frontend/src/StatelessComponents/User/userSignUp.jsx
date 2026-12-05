@@ -6,7 +6,6 @@ import { GoogleLogin } from "@react-oauth/google";
 import SignupLoader from "../../StatefullComponents/SignupLoader/SignupLoader";
 import { API_BASE_URL } from "../../utils/apiConfig";
 import { apiClient } from "../../utils/apiUtils";
-import { encryptPayload } from "../../utils/crypto";
 import { useAuth } from "../../utils/authHelpers";
 import "./login-button.css";
 import "./userSignUp.css";
@@ -150,45 +149,28 @@ const UserSignUp = () => {
         } : undefined
       };
       if (!formattedForm.patientInfo) delete formattedForm.patientInfo;
-      const encrypted = await encryptPayload(formattedForm);
-      const response = await fetch(`${API_BASE_URL}/api/auth/signup`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify(encrypted)
-      });
-      const data = await response.json().catch(() => ({ error: `Server error (${response.status})` }));
-      
-      if (response.ok) {
-        setLoading(false);
-        if (data.autoVerified && data.token) {
-          setAuthData(data.token, data.user);
-          toast.success("Account created and verified!");
-          if (data.user?.role === 'doctor') navigate('/doctor');
-          else navigate('/dashboard');
-          return;
-        }
-        toast.success("Account created successfully!"); // <-- 2. Added success toast
-        
-        // Small delay so they can see the success message before jumping to the OTP page
-        setTimeout(() => {
-          localStorage.setItem('pendingVerificationEmail', form.email);
-          navigate('/verify-otp', { state: { email: form.email } });
-        }, 1500); 
+      const response = await apiClient.post('/api/auth/signup', formattedForm);
+      const data = response.data;
+      setLoading(false);
+      if (data.autoVerified && data.token) {
+        setAuthData(data.token, data.user);
+        toast.success("Account created and verified!");
+        if (data.user?.role === 'doctor') navigate('/doctor');
+        else navigate('/dashboard');
         return;
-      } else {
-        setLoading(false);
-        // <-- 3. Replaced alert with sleek error toast
-        toast.error(data.message || data.error || 'An unexpected error occurred'); 
-        throw new Error(data.error || 'Failed to register');
       }
+      toast.success("Account created successfully!");
+
+      // Small delay so they can see the success message before jumping to the OTP page
+      setTimeout(() => {
+        localStorage.setItem('pendingVerificationEmail', form.email);
+        navigate('/verify-otp', { state: { email: form.email } });
+      }, 1500);
+      return;
     } catch (error) {
       setLoading(false);
-      // <-- 4. Replaced alert with sleek error toast
-      // Prevent double toasting if we already threw an error above
-      if (error.message !== 'Failed to register') {
-        toast.error(error.message || 'An error occurred during registration');
-      }
+      const msg = error.response?.data?.message || error.response?.data?.error || error.message || 'An error occurred during registration';
+      toast.error(msg);
     }
   };
 

@@ -12,7 +12,10 @@ mongoose.set('strictQuery', false);
 const app = require('./app');
 
 // Connect to MongoDB with proper configurations
-mongoose.connect(config.MONGODB_URI, config.DB_OPTIONS)
+mongoose.connect(config.MONGODB_URI, {
+  ...config.DB_OPTIONS,
+  autoIndex: process.env.NODE_ENV !== 'production'
+})
   .then(() => {
     console.log('Connected to MongoDB successfully');
     console.log('Connection Details:');
@@ -36,12 +39,6 @@ mongoose.connection.on('error', (err) => {
 
 mongoose.connection.on('disconnected', () => {
   console.log('Mongoose disconnected from MongoDB');
-});
-
-// Add error handling middleware
-app.use((err, req, res, next) => {
-    console.error(err.stack);
-    res.status(500).json({ error: 'Something went wrong!' });
 });
 
 const startServer = async (port) => {

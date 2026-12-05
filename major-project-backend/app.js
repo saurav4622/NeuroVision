@@ -1,5 +1,6 @@
 require('dotenv').config();
 const express = require('express');
+const compression = require('compression');
 const cors = require('cors');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
@@ -84,7 +85,8 @@ app.use(cors({
   optionsSuccessStatus: 204,
 }));
 
-app.use(express.json());
+app.use(compression());
+app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 
 // Log loaded env values for debugging (non-prod)
